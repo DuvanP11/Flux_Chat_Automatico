@@ -72,6 +72,12 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .login { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--bg); }
 .login-card { width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 16px; padding: 32px 28px; }
 .login-card .btn { height: 44px; }
+.pass { position: relative; }
+.pass .input { padding-right: 48px; }
+.pass .input::-ms-reveal, .pass .input::-ms-clear { display: none; } /* Edge agrega su propio ojo: se deja solo el de Flux */
+.pass-eye { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); width: 36px; height: 36px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.pass-eye:hover, .pass-eye[aria-pressed="true"] { color: var(--text); }
+.pass-eye:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
 .notice { padding: 10px 14px; border-radius: 12px; background: var(--acc-soft); color: var(--acc-ink); font-size: 13px; }
 .notice.warn { background: var(--hum-bg); color: var(--hum-ink); }
 .notice.bad { background: var(--no-bg); color: var(--no-ink); }

@@ -1,8 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
+import { Icon } from "../components/Icon";
 
 export default function Login() {
   const [user, setUser] = useState(""), [password, setPassword] = useState("");
+  const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [missing, setMissing] = useState(false);
 
   useEffect(() => {
@@ -41,7 +43,12 @@ export default function Login() {
           </div>
           <div className="field">
             <label htmlFor="p">Contraseña</label>
-            <input id="p" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <div className="pass">
+              <input id="p" className="input" type={show ? "text" : "password"} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+              <button type="button" className="pass-eye" onClick={() => setShow((s) => !s)} aria-label={show ? "Ocultar contraseña" : "Mostrar contraseña"} aria-pressed={show} title={show ? "Ocultar contraseña" : "Mostrar contraseña"}>
+                <Icon name={show ? "eyeOff" : "eye"} size={20} />
+              </button>
+            </div>
           </div>
           {error && <p className="notice bad" role="alert">{error}</p>}
           <button className="btn primary" disabled={busy || !password}>{busy ? "Ingresando…" : "Ingresar"}</button>
