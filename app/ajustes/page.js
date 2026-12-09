@@ -73,7 +73,14 @@ export default function Ajustes() {
           {wa?.configured ? <p className="notice">Conectado. Los mensajes llegan por <code>/api/whatsapp/webhook</code>.</p>
             : <p className="small muted" style={{ margin: 0 }}>Aún no conectado. Mientras tanto, prueba a Flux con los <b>chats de prueba</b> y el <b>Laboratorio</b>. Para conectarlo se necesita una app de Meta con WhatsApp Cloud API y que Flux esté publicado en internet con HTTPS (el webhook no funciona en localhost).</p>}
         </section>
-        <p className="small muted" style={{ display: "flex", gap: 6, alignItems: "center" }}><Icon name="check" size={14} />Flux · versión local</p>
+        <section className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <h2 style={{ fontSize: 17 }}>Datos y sesión</h2>
+          <p className="small muted" style={{ margin: 0 }}>
+            {status?.db === "turso" ? "Los chats y el entrenamiento se guardan en la nube (Turso)." : "Los chats y el entrenamiento se guardan en este computador (data/flux.db)."}
+          </p>
+          {status?.login && <button className="btn" style={{ alignSelf: "flex-start" }} onClick={async () => { await fetch("/api/auth", { method: "DELETE" }); location.replace("/login"); }}>Cerrar sesión</button>}
+        </section>
+        <p className="small muted" style={{ display: "flex", gap: 6, alignItems: "center" }}><Icon name="check" size={14} />Flux · {status?.db === "turso" ? "en la nube" : "versión local"}</p>
       </div>
     </main>
   );

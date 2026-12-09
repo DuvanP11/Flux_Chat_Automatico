@@ -18,6 +18,7 @@ export default function Shell({ children }) {
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
   }, []);
   const on = (h) => path === h || path.startsWith(h + "/");
+  if (path === "/login") return children; // la pantalla de ingreso va sin menú
   return (
     <div className="app">
       <nav className="rail" aria-label="Módulos">

@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req, { params }) {
   const { id } = await params;
-  const c = getConv(id);
+  const c = await getConv(id);
   if (!c) return Response.json({ error: "Chat no encontrado." }, { status: 404 });
   const b = await req.json().catch(() => ({}));
   const text = String(b.text ?? "").trim().slice(0, 2000);
@@ -17,7 +17,7 @@ export async function POST(req, { params }) {
 
   if (b.as === "client") {
     if (c.kind === "real") return Response.json({ error: "En un chat real solo escribe el cliente desde WhatsApp." }, { status: 400 });
-    addMessage(c.id, "client", text, "manual");
+    await addMessage(c.id, "client", text, "manual");
     const reply = await respond(c.id).catch((e) => { console.error("[flux]", e); return null; });
     return Response.json({ ok: true, reply });
   }
@@ -27,7 +27,7 @@ export async function POST(req, { params }) {
     try { waId = await sendText(c.phone, text); }
     catch (e) { return Response.json({ error: e.message }, { status: 502 }); }
   }
-  addMessage(c.id, "human", text, "manual", waId);
-  if (c.mode !== "human") patchConv(c.id, { mode: "human" });
+  await addMessage(c.id, "human", text, "manual", waId);
+  if (c.mode !== "human") await patchConv(c.id, { mode: "human" });
   return Response.json({ ok: true });
 }

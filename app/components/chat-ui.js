@@ -39,6 +39,7 @@ export function Bubble({ m, children }) {
 
 export async function api(url, opts = {}) {
   const res = await fetch(url, { ...opts, headers: { "content-type": "application/json", ...(opts.headers ?? {}) }, body: opts.body ? JSON.stringify(opts.body) : undefined, cache: "no-store" });
+  if (res.status === 401) { location.assign(`/login?next=${encodeURIComponent(location.pathname)}`); throw new Error("Sesión vencida."); }
   const j = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(j.error || `Error ${res.status}`);
   return j;

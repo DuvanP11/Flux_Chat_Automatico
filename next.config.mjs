@@ -2,6 +2,7 @@
 const nextConfig = {
   poweredByHeader: false,
   devIndicators: false,
+  serverExternalPackages: ["@libsql/client", "libsql"],
   async headers() {
     return [{
       source: "/(.*)",

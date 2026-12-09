@@ -69,6 +69,9 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .tag.human { background: var(--hum-bg); color: var(--hum-ink); }
 .tag.no { background: var(--no-bg); color: var(--no-ink); }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 20px; }
+.login { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--bg); }
+.login-card { width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 16px; padding: 32px 28px; }
+.login-card .btn { height: 44px; }
 .notice { padding: 10px 14px; border-radius: 12px; background: var(--acc-soft); color: var(--acc-ink); font-size: 13px; }
 .notice.warn { background: var(--hum-bg); color: var(--hum-ink); }
 .notice.bad { background: var(--no-bg); color: var(--no-ink); }

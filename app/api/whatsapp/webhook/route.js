@@ -23,8 +23,8 @@ export async function POST(req) {
     for (const m of msgs) {
       try {
         const phone = m.from.replace(/\D/g, "");
-        const c = one("SELECT * FROM conversations WHERE kind = 'real' AND phone = ?", phone) ?? createConv({ kind: "real", name: m.name || `+${phone}`, phone });
-        if (addMessage(c.id, "client", m.text, null, m.id)) await respond(c.id);
+        const c = (await one("SELECT * FROM conversations WHERE kind = 'real' AND phone = ?", phone)) ?? (await createConv({ kind: "real", name: m.name || `+${phone}`, phone }));
+        if (await addMessage(c.id, "client", m.text, null, m.id)) await respond(c.id);
       } catch (e) { console.error("[whatsapp]", e); }
     }
   });
