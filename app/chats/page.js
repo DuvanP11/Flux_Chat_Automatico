@@ -17,6 +17,12 @@ export default function ChatsPage() {
   const [err, setErr] = useState("");
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState(""), [newCompany, setNewCompany] = useState("");
+  useEffect(() => {
+    // Logo de Flux = inicio: si ya estás en Chats, cierra el chat abierto y limpia búsqueda y filtros.
+    const home = () => { setSel(null); setDetail(null); setFilter("todos"); setQ(""); setCreating(false); setErr(""); };
+    window.addEventListener("flux:home", home);
+    return () => window.removeEventListener("flux:home", home);
+  }, []);
   const logEnd = useRef(null);
 
   const loadList = useCallback(() => api("/api/chats").then((j) => setChats(j.chats)).catch(() => {}), []);

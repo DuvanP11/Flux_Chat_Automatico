@@ -22,7 +22,9 @@ export default function Shell({ children }) {
   return (
     <div className="app">
       <nav className="rail" aria-label="Módulos">
-        <img className="logo" src="/logo.svg" alt="Flux" width={44} height={41} />
+        <Link href="/chats" className="logo-link" aria-label="Inicio" title="Inicio" onClick={() => { if (path === "/chats") window.dispatchEvent(new Event("flux:home")); }}>
+          <img className="logo" src="/logo.svg" alt="" width={44} height={41} />
+        </Link>
         {NAV.slice(0, 3).map((n) => (
           <Link key={n.href} href={n.href} aria-label={n.label} title={n.label} className={`navlink ${on(n.href) ? "on" : ""}`}><Icon name={n.icon} /></Link>
         ))}
