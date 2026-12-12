@@ -1,3 +1,10 @@
+// Flux se puede mostrar dentro del panel de Fluxa (ventana emergente del módulo Chat), y solo ahí.
+// FLUX_EMBED_ORIGINS: orígenes que pueden incrustar Flux, separados por espacio (p. ej. "https://fluxa-ia.com").
+// En desarrollo, por defecto, el panel local de Fluxa (puerto 8000).
+const embedOrigins = (process.env.FLUX_EMBED_ORIGINS
+  ?? (process.env.NODE_ENV === "production" ? "" : "http://localhost:8000 http://127.0.0.1:8000"))
+  .split(/\s+/).filter((o) => /^https?:\/\/[\w.-]+(:\d+)?$/.test(o));
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
@@ -9,7 +16,8 @@ const nextConfig = {
       headers: [
         { key: "X-Content-Type-Options", value: "nosniff" },
         { key: "Referrer-Policy", value: "same-origin" },
-        { key: "X-Frame-Options", value: "DENY" },
+        // Reemplaza a X-Frame-Options: DENY. Nadie más puede meter Flux en un iframe.
+        { key: "Content-Security-Policy", value: `frame-ancestors 'self'${embedOrigins.map((o) => " " + o).join("")}` },
       ],
     }];
   },

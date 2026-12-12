@@ -32,8 +32,13 @@ En local no se pide contraseña y los datos quedan en `data/flux.db` (no se sube
    | `TURSO_DATABASE_URL` | la URL de Turso |
    | `TURSO_AUTH_TOKEN` | el token de Turso |
    | `AI_*`, `WHATSAPP_*` | opcionales (ver `.env.example`) |
+   | `FLUX_EMBED_ORIGINS` | `https://fluxa-ia.com` (para abrir Flux dentro del panel de Fluxa) |
+   | `FLUX_SSO_SECRET` | el mismo valor largo (32+ caracteres) que en Fluxa, para entrar sin volver a pedir contraseña |
 4. *Deploy*. Si falta `FLUX_PASSWORD`, Flux se queda bloqueado en la pantalla de ingreso: así nunca queda abierto en internet.
 5. Si cambias variables después, vuelve a publicar (*Deployments → Redeploy*).
+
+### Dentro del panel de Fluxa (módulo Chat)
+Fluxa abre Flux en una ventana emergente (iframe). Flux solo acepta ser incrustado por los orígenes de `FLUX_EMBED_ORIGINS` (en local, por defecto `http://localhost:8000`). El acceso usa un pase firmado de 60 s (`/api/auth/sso`) con `FLUX_SSO_SECRET`, compartido con Fluxa. Recomendado: publicar Flux en un subdominio como `chat.fluxa-ia.com`, así la cookie de sesión no depende de cookies de terceros.
 
 Con WhatsApp: la URL del webhook para Meta es `https://TU-DOMINIO/api/whatsapp/webhook` (esa ruta no pide sesión; la protege la firma de Meta).
 
