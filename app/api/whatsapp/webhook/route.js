@@ -1,8 +1,8 @@
 import { after } from "next/server";
-import { one } from "@/lib/db.js";
+import { one, run } from "@/lib/db.js";
 import { addMessage, createConv, respond } from "@/lib/flux.js";
 import { kindOf, MAX_INBOUND_BYTES, saveMedia } from "@/lib/media.js";
-import { downloadMedia, parseInbound, verifySignature } from "@/lib/whatsapp.js";
+import { downloadMedia, parseInbound, parseStatuses, verifySignature } from "@/lib/whatsapp.js";
 
 export const dynamic = "force-dynamic";
 
@@ -19,8 +19,16 @@ export async function POST(req) {
   const raw = await req.text();
   if (!verifySignature(raw, req.headers.get("x-hub-signature-256"))) return new Response("Forbidden", { status: 403 });
   let body; try { body = JSON.parse(raw); } catch { return new Response("Bad request", { status: 400 }); }
-  const msgs = parseInbound(body);
+  const msgs = parseInbound(body), statuses = parseStatuses(body);
   after(async () => {
+    // Chulos: el estado solo avanza (enviado → entregado → leído); «fallido» se marca siempre.
+    for (const s of statuses) {
+      try {
+        await run(`UPDATE messages SET status = ? WHERE wa_id = ? AND (? = 'failed' OR
+          (CASE status WHEN 'read' THEN 3 WHEN 'delivered' THEN 2 WHEN 'sent' THEN 1 ELSE 0 END) <
+          (CASE ? WHEN 'read' THEN 3 WHEN 'delivered' THEN 2 WHEN 'sent' THEN 1 ELSE 0 END))`, s.status, s.id, s.status, s.status);
+      } catch (e) { console.error("[whatsapp] estado", e); }
+    }
     for (const m of msgs) {
       try {
         const phone = m.from.replace(/\D/g, "");

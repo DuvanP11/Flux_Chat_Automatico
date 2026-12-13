@@ -116,7 +116,23 @@ function MediaContent({ m, meta, onStopLive, sharing }) {
   );
 }
 
-export function Bubble({ m, children, onStopLive, sharing }) {
+// Chulos de entrega, como en WhatsApp.
+const TICK = { sent: "Enviado", delivered: "Entregado", read: "Leído", failed: "No se pudo enviar", pending: "Enviando…" };
+export function Tick({ status }) {
+  const label = TICK[status] ?? TICK.sent;
+  if (status === "failed") return <span className="tick failed" title={label} aria-label={label} role="img"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.5v.01" /></svg></span>;
+  if (status === "pending") return <span className="tick pending" title={label} aria-label={label} role="img"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg></span>;
+  const double = status === "delivered" || status === "read";
+  return (
+    <span className={`tick ${status === "read" ? "read" : double ? "delivered" : "sent"}`} title={label} aria-label={label} role="img">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={double ? 2.2 : 2.4} strokeLinecap="round" strokeLinejoin="round">
+        {double ? <><path d="M2 13l4 4L16 7" /><path d="M8 13l4 4L22 7" /></> : <path d="M5 13l4 4L19 7" />}
+      </svg>
+    </span>
+  );
+}
+
+export function Bubble({ m, children, onStopLive, sharing, tick }) {
   const out = m.role !== "client";
   const meta = metaOf(m), type = m.type || "text";
   return (
@@ -126,7 +142,7 @@ export function Bubble({ m, children, onStopLive, sharing }) {
         {m.role === "human" && <div className="who human">Asesor</div>}
         {type !== "text" && <MediaContent m={m} meta={meta} onStopLive={onStopLive} sharing={sharing} />}
         {m.text && <div className={type !== "text" ? "caption" : undefined}>{m.text}</div>}
-        <div className="time">{shortTime(m.created_at)}</div>
+        <div className="time">{shortTime(m.created_at)}{out && tick && <Tick status={tick} />}</div>
       </div>
       {children}
     </div>

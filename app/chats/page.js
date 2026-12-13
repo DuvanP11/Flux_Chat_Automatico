@@ -61,6 +61,15 @@ export default function ChatsPage() {
   const writeAsClient = isTest && asClient;
 
   const as = writeAsClient ? "client" : "human";
+  // Chulos: en WhatsApp vienen de Meta (enviado, entregado, leído, fallido). En los chats de prueba, un mensaje
+  // queda «leído» cuando el cliente escribe después de él y «entregado» mientras tanto.
+  const lastClientId = detail?.messages?.reduce((a, m) => (m.role === "client" ? m.id : a), 0) ?? 0;
+  function tickOf(m) {
+    if (m.role === "client") return null;
+    if (["sent", "delivered", "read", "failed"].includes(m.status)) return m.status;
+    if (c?.kind === "real") return "sent";
+    return m.id < lastClientId ? "read" : "delivered";
+  }
   async function post(body) {
     if (!c) return null;
     setErr(""); setBusy(true);
@@ -160,7 +169,7 @@ export default function ChatsPage() {
           </header>
           <div className="log" role="log" aria-live="polite">
             {detail.messages.length === 0 && <p className="muted" style={{ alignSelf: "center", textAlign: "center", maxWidth: 380 }}>{isTest ? "Escribe abajo como si fueras el cliente. Flux le responderá como lo haría por WhatsApp." : "Aún no hay mensajes."}</p>}
-            {detail.messages.map((m) => <Bubble key={m.id} m={m} sharing={sharing.includes(m.id)} onStopLive={stopLive} />)}
+            {detail.messages.map((m) => <Bubble key={m.id} m={m} sharing={sharing.includes(m.id)} onStopLive={stopLive} tick={tickOf(m)} />)}
             {busy && writeAsClient && <span className="typing">Flux está escribiendo…</span>}
             <div ref={logEnd} />
           </div>
