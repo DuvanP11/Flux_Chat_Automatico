@@ -35,6 +35,54 @@ function getPosition() {
   });
 }
 
+// Íconos del menú de adjuntos (con una pequeña animación al pasar el mouse).
+const DocIco = () => (
+  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M7 3.75H13.5L18.25 8.5V19c0 .97-.78 1.75-1.75 1.75H7c-.97 0-1.75-.78-1.75-1.75V5.5c0-.97.78-1.75 1.75-1.75Z" stroke="#A855F7" strokeWidth="1.8" strokeLinejoin="round" />
+    <path d="M13.25 3.75V8.75H18.25" stroke="#2CF2D6" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    <path className="ai-line" d="M8.5 12.5H15" stroke="#E9D5FF" strokeWidth="1.7" strokeLinecap="round" />
+    <path className="ai-line" d="M8.5 16H13" stroke="#2CF2D6" strokeWidth="1.7" strokeLinecap="round" />
+  </svg>
+);
+const MediaIco = () => (
+  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <rect x="3.5" y="4.5" width="17" height="15" rx="3.5" stroke="#2CF2D6" strokeWidth="1.8" />
+    <circle className="ai-sun" cx="8.75" cy="9.25" r="1.65" fill="#A855F7" />
+    <path d="M4.5 16.5l4.7-4.3c.6-.55 1.52-.52 2.08.06l2.22 2.29 2.1-1.8c.58-.5 1.44-.47 1.98.07l2.22 2.23" stroke="#F4F4F8" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+const CamIco = () => (
+  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M4 8.5c0-1.1.9-2 2-2h1.6c.55 0 1.07-.27 1.38-.72l.74-1.06c.31-.45.83-.72 1.38-.72h1.8c.55 0 1.07.27 1.38.72l.74 1.06c.31.45.83.72 1.38.72H18c1.1 0 2 .9 2 2v9c0 1.1-.9 2-2 2H6c-1.1 0-2-.9-2-2v-9Z" stroke="#E879F9" strokeWidth="1.8" strokeLinejoin="round" />
+    <circle className="ai-lens" cx="12" cy="13" r="3.4" stroke="#2CF2D6" strokeWidth="1.8" />
+    <circle cx="17.2" cy="9.2" r=".9" fill="#2CF2D6" />
+  </svg>
+);
+const PinIco = () => (
+  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <g className="ai-pin">
+      <path d="M12 20.5s6-5.6 6-10.7a6 6 0 0 0-12 0c0 5.1 6 10.7 6 10.7Z" stroke="#2CF2D6" strokeWidth="1.8" strokeLinejoin="round" />
+      <circle cx="12" cy="9.8" r="2.3" fill="#A855F7" />
+    </g>
+  </svg>
+);
+const LiveIco = () => (
+  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle className="ai-ring" cx="12" cy="12" r="7.5" stroke="#2CF2D6" strokeWidth="1.5" />
+    <path d="M6.8 6.8c-2.7 2.7-2.7 7.7 0 10.4M17.2 6.8c2.7 2.7 2.7 7.7 0 10.4" stroke="#8B5CF6" strokeWidth="1.8" strokeLinecap="round" />
+    <circle cx="12" cy="12" r="2.8" fill="#2CF2D6" />
+  </svg>
+);
+function Item({ tone, icon, title, sub, badge, onClick }) {
+  return (
+    <button type="button" role="menuitem" className={`am-item ${tone}`} onClick={onClick}>
+      <span className="am-badge">{icon}</span>
+      <span className="am-txt"><b>{title}</b><small>{sub}</small></span>
+      {badge && <span className="am-live">{badge}</span>}
+    </button>
+  );
+}
+
 export default function Composer({ prefix, placeholder, busy, onText, onFile, onLocation, onError }) {
   const [text, setText] = useState("");
   const [menu, setMenu] = useState(false), [liveMenu, setLiveMenu] = useState(false);
@@ -150,17 +198,19 @@ export default function Composer({ prefix, placeholder, busy, onText, onFile, on
         <div className="attach" ref={menuRef}>
           <button type="button" className="icon-btn" aria-label="Adjuntar" title="Adjuntar" aria-expanded={menu} aria-haspopup="menu" onClick={() => { setMenu(!menu); setLiveMenu(false); }} disabled={busy || locBusy}><Icon name="clip" size={22} /></button>
           {menu && (
-            <div className="attach-menu" role="menu">
+            <div className="attach-menu" role="menu" aria-label="Adjuntar">
               {!liveMenu ? (<>
-                <button type="button" role="menuitem" onClick={() => docIn.current?.click()}><span className="am-ico doc"><Icon name="doc" size={18} /></span>Documento</button>
-                <button type="button" role="menuitem" onClick={() => mediaIn.current?.click()}><span className="am-ico media"><Icon name="image" size={18} /></span>Fotos y videos</button>
-                <button type="button" role="menuitem" onClick={() => camIn.current?.click()}><span className="am-ico cam"><Icon name="camera" size={18} /></span>Cámara</button>
-                <button type="button" role="menuitem" onClick={() => shareLocation(0)}><span className="am-ico loc"><Icon name="pin" size={18} /></span>Ubicación actual</button>
-                <button type="button" role="menuitem" onClick={() => setLiveMenu(true)}><span className="am-ico live"><Icon name="live" size={18} /></span>Ubicación en tiempo real</button>
+                <div className="am-head"><span>Compartir en FluxChat</span><i aria-hidden="true" /></div>
+                <Item tone="doc" icon={<DocIco />} title="Documento" sub="PDF, hojas de cálculo y archivos" onClick={() => { setMenu(false); docIn.current?.click(); }} />
+                <Item tone="media" icon={<MediaIco />} title="Fotos y videos" sub="Galería de fotos y videos" onClick={() => { setMenu(false); mediaIn.current?.click(); }} />
+                <Item tone="cam" icon={<CamIco />} title="Cámara" sub="Tomar una foto al instante" onClick={() => { setMenu(false); camIn.current?.click(); }} />
+                <div className="am-sep" role="separator" />
+                <Item tone="loc" icon={<PinIco />} title="Ubicación actual" sub="Enviar el punto exacto en el mapa" onClick={() => shareLocation(0)} />
+                <Item tone="live" icon={<LiveIco />} title="Ubicación en tiempo real" sub="Compartir el recorrido en vivo" badge="LIVE" onClick={() => setLiveMenu(true)} />
               </>) : (<>
-                <div className="am-title"><button type="button" className="icon-btn" onClick={() => setLiveMenu(false)} aria-label="Atrás"><Icon name="back" size={18} /></button>Compartir en tiempo real durante…</div>
-                {LIVE.map(([m, l]) => <button key={m} type="button" role="menuitem" onClick={() => shareLocation(m)}><span className="am-ico live"><Icon name="clock" size={18} /></span>{l}</button>)}
-                <p className="small muted am-note">La posición se actualiza mientras esta ventana siga abierta.</p>
+                <div className="am-head"><button type="button" className="am-back" onClick={() => setLiveMenu(false)} aria-label="Atrás"><Icon name="back" size={16} /></button><span>Tiempo real durante…</span><i aria-hidden="true" /></div>
+                {LIVE.map(([m, l]) => <Item key={m} tone="live" icon={<Icon name="clock" size={19} />} title={l} sub={m === 15 ? "Ideal para una entrega cercana" : m === 60 ? "Un desplazamiento o una visita" : "Toda la jornada"} onClick={() => shareLocation(m)} />)}
+                <p className="am-note">La posición se actualiza mientras esta ventana siga abierta.</p>
               </>)}
             </div>
           )}

@@ -17,14 +17,22 @@ export default function ChatsPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [creating, setCreating] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false); // celular y tablet: la ficha se abre al tocar la foto de perfil
   const [newName, setNewName] = useState(""), [newCompany, setNewCompany] = useState("");
   useEffect(() => {
     // Logo de Flux = inicio: si ya estás en Chats, cierra el chat abierto y limpia búsqueda y filtros.
-    const home = () => { setSel(null); setDetail(null); setFilter("todos"); setQ(""); setCreating(false); setErr(""); };
+    const home = () => { setSel(null); setDetail(null); setFilter("todos"); setQ(""); setCreating(false); setErr(""); setInfoOpen(false); };
     window.addEventListener("flux:home", home);
     return () => window.removeEventListener("flux:home", home);
   }, []);
   const logEnd = useRef(null);
+  useEffect(() => { setInfoOpen(false); }, [sel]);
+  useEffect(() => {
+    if (!infoOpen) return;
+    const esc = (e) => e.key === "Escape" && setInfoOpen(false);
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [infoOpen]);
   // Ubicaciones en tiempo real que comparte esta ventana: id del mensaje → seguimiento del GPS.
   const watchers = useRef(new Map());
   const [sharing, setSharing] = useState([]);
@@ -143,10 +151,12 @@ export default function ChatsPage() {
         {!c ? <div className="empty"><img src="/logo.svg" alt="" width={64} height={60} /><h2 style={{ color: "var(--text)" }}>Flux atiende tus chats</h2><p style={{ maxWidth: 420, margin: 0 }}>Elige un chat de la lista. Flux responde solo a cada cliente; puedes tomar cualquier chat cuando quieras y devolvérselo después.</p></div> : (<>
           <header className="conv-head">
             <button className="icon-btn only-mobile" onClick={() => { setSel(null); setDetail(null); }} aria-label="Volver a los chats"><Icon name="back" /></button>
-            <Avatar id={c.id} name={c.name} size={42} />
-            <div style={{ flex: 1, minWidth: 140 }}><div style={{ fontWeight: 600, fontSize: 16 }}>{c.name}</div><div className="small muted">{[c.company, c.phone && `+${c.phone}`, isTest && "chat de prueba"].filter(Boolean).join(" · ")}</div></div>
-            <span className={`tag ${c.mode === "human" ? "human" : "flux"}`} style={{ fontSize: 12, padding: "6px 12px" }}>{c.mode === "human" ? "Atiende una persona" : "Flux responde"}</span>
-            <button className="btn" disabled={busy} onClick={() => setMode(c.mode === "human" ? "flux" : "human")}>{c.mode === "human" ? "Devolver a Flux" : "Tomar el chat"}</button>
+            <button type="button" className="conv-who" onClick={() => setInfoOpen(true)} aria-label={`Ver la ficha y los tiempos de ${c.name}`} title="Ver ficha del cliente">
+              <Avatar id={c.id} name={c.name} size={42} />
+              <span className="conv-who-txt"><span className="ellipsis" style={{ fontWeight: 600, fontSize: 16 }}>{c.name}</span><span className="small muted ellipsis">{[c.company, c.phone && `+${c.phone}`, isTest && "chat de prueba"].filter(Boolean).join(" · ")}<span className="conv-who-hint"> · toca para ver la ficha</span></span></span>
+            </button>
+            <span className={`tag mode-tag ${c.mode === "human" ? "human" : "flux"}`} style={{ fontSize: 12, padding: "6px 12px" }}>{c.mode === "human" ? "Atiende una persona" : "Flux responde"}</span>
+            <button className="btn mode-btn" disabled={busy} onClick={() => setMode(c.mode === "human" ? "flux" : "human")}>{c.mode === "human" ? "Devolver a Flux" : "Tomar el chat"}</button>
           </header>
           <div className="log" role="log" aria-live="polite">
             {detail.messages.length === 0 && <p className="muted" style={{ alignSelf: "center", textAlign: "center", maxWidth: 380 }}>{isTest ? "Escribe abajo como si fueras el cliente. Flux le responderá como lo haría por WhatsApp." : "Aún no hay mensajes."}</p>}
@@ -158,15 +168,19 @@ export default function ChatsPage() {
           <Composer key={c.id} busy={busy} onText={sendText} onFile={sendFile} onLocation={sendLocation} onError={setErr}
             placeholder={writeAsClient ? "Escribe como el cliente…" : c.mode === "human" ? "Escribe tu respuesta al cliente" : "Escribe para intervenir (Flux se pausa en este chat)"}
             prefix={isTest && (
-              <select className="select" aria-label="Escribir como" value={asClient ? "client" : "human"} onChange={(e) => setAsClient(e.target.value === "client")} style={{ width: "auto", height: 46, borderRadius: 999 }}>
-                <option value="client">Como cliente</option><option value="human">Como asesor</option>
+              <select className="select as-select" aria-label="Escribir como" title="Escribir como" value={asClient ? "client" : "human"} onChange={(e) => setAsClient(e.target.value === "client")}>
+                <option value="client">Cliente</option><option value="human">Asesor</option>
               </select>
             )} />
         </>)}
       </section>
 
       {c && (
-        <aside className="info" aria-label="Ficha del cliente">
+        <aside className={`info ${infoOpen ? "open" : ""}`} aria-label="Ficha del cliente">
+          <div className="info-bar">
+            <button type="button" className="icon-btn" onClick={() => setInfoOpen(false)} aria-label="Volver al chat"><Icon name="back" /></button>
+            <b>Ficha del cliente</b>
+          </div>
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, textAlign: "center" }}>
             <Avatar id={c.id} name={c.name} size={72} />
             <div style={{ fontWeight: 600, fontSize: 16 }}>{c.name}</div>
