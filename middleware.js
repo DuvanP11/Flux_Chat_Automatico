@@ -6,8 +6,16 @@ const OPEN = ["/login", "/api/auth", "/api/whatsapp/webhook"];
 
 export async function middleware(req) {
   const { pathname, search } = req.nextUrl;
-  if (OPEN.some((p) => pathname === p || pathname.startsWith(p + "/"))) return NextResponse.next();
   const isApi = pathname.startsWith("/api/");
+  // CSRF: la cookie de sesión viaja también entre sitios (SameSite=None, para la ventana de Fluxa), así que todo
+  // cambio debe venir de la propia página de Flux. El webhook de WhatsApp queda fuera: lo protege la firma de Meta.
+  if (isApi && !["GET", "HEAD", "OPTIONS"].includes(req.method) && !pathname.startsWith("/api/whatsapp/webhook")) {
+    const origin = req.headers.get("origin");
+    let host = "";
+    try { host = origin ? new URL(origin).host : ""; } catch { host = "?"; }
+    if (host !== req.headers.get("host")) return NextResponse.json({ error: "Origen no permitido." }, { status: 403 });
+  }
+  if (OPEN.some((p) => pathname === p || pathname.startsWith(p + "/"))) return NextResponse.next();
 
   if (authMissing()) {
     if (isApi) return NextResponse.json({ error: "Flux no tiene contraseña configurada (FLUX_PASSWORD)." }, { status: 503 });

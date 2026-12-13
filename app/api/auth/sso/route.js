@@ -1,4 +1,4 @@
-import { authEnabled, COOKIE, createSession, MAX_AGE } from "@/lib/session.js";
+import { authEnabled, createSession, MAX_AGE, sessionCookie } from "@/lib/session.js";
 
 // Inicio de sesión único desde el panel de Fluxa (módulo Chat).
 // Fluxa firma un pase de corta vida con FLUX_SSO_SECRET (el mismo valor en Fluxa y en Flux):
@@ -37,9 +37,7 @@ export async function GET(req) {
     return new Response("Pase de acceso inválido o vencido. Vuelve a abrir el chat desde el panel de Fluxa.", {
       status: 401, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   }
-  // Dentro del iframe de Fluxa la cookie puede viajar entre sitios: en producción va SameSite=None; Secure.
-  const prod = process.env.NODE_ENV === "production";
   const res = new Response(null, { status: 303, headers: { location: dest.toString(), "cache-control": "no-store" } });
-  res.headers.append("set-cookie", `${COOKIE}=${await createSession()}; Path=/; Max-Age=${MAX_AGE}; HttpOnly; ${prod ? "SameSite=None; Secure" : "SameSite=Lax"}`);
+  res.headers.append("set-cookie", sessionCookie(await createSession(), MAX_AGE));
   return res;
 }

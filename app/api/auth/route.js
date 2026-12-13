@@ -1,8 +1,7 @@
-import { authEnabled, authMissing, checkLogin, COOKIE, createSession, MAX_AGE } from "@/lib/session.js";
+import { authEnabled, authMissing, checkLogin, createSession, MAX_AGE, sessionCookie } from "@/lib/session.js";
 
 export const dynamic = "force-dynamic";
 
-const cookie = (value, maxAge) => ({ name: COOKIE, value, httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge });
 
 /** Estado: si hace falta iniciar sesión y si la contraseña está configurada. */
 export async function GET() {
@@ -18,14 +17,13 @@ export async function POST(req) {
     return Response.json({ error: "Usuario o contraseña incorrectos." }, { status: 401 });
   }
   const res = Response.json({ ok: true });
-  const c = cookie(await createSession(), MAX_AGE);
-  res.headers.append("set-cookie", `${c.name}=${c.value}; Path=/; Max-Age=${c.maxAge}; HttpOnly; SameSite=Lax${c.secure ? "; Secure" : ""}`);
+  res.headers.append("set-cookie", sessionCookie(await createSession(), MAX_AGE));
   return res;
 }
 
 /** Cerrar sesión. */
 export async function DELETE() {
   const res = Response.json({ ok: true });
-  res.headers.append("set-cookie", `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${process.env.NODE_ENV === "production" ? "; Secure" : ""}`);
+  res.headers.append("set-cookie", sessionCookie("", 0));
   return res;
 }
