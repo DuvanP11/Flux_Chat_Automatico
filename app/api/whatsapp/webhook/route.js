@@ -1,7 +1,8 @@
 import { after } from "next/server";
 import { one } from "@/lib/db.js";
 import { addMessage, createConv, respond } from "@/lib/flux.js";
-import { parseInbound, verifySignature } from "@/lib/whatsapp.js";
+import { kindOf, MAX_INBOUND_BYTES, saveMedia } from "@/lib/media.js";
+import { downloadMedia, parseInbound, verifySignature } from "@/lib/whatsapp.js";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,20 @@ export async function POST(req) {
       try {
         const phone = m.from.replace(/\D/g, "");
         const c = (await one("SELECT * FROM conversations WHERE kind = 'real' AND phone = ?", phone)) ?? (await createConv({ kind: "real", name: m.name || `+${phone}`, phone }));
-        if (await addMessage(c.id, "client", m.text, null, m.id)) await respond(c.id);
+        let extra = {};
+        if (m.media) {
+          // Audios, fotos, videos y documentos: se descargan de Meta y quedan guardados en el chat.
+          try {
+            const f = await downloadMedia(m.media.id, MAX_INBOUND_BYTES);
+            const saved = await saveMedia(c.id, f.data, f.mime || m.media.mime, m.media.filename);
+            const type = m.type === "document" ? "document" : kindOf(saved.mime) === "document" ? "document" : m.type;
+            extra = { type, mediaId: saved.id, meta: { name: saved.name, size: saved.size, mime: saved.mime, voice: m.media.voice || undefined } };
+          } catch (e) {
+            console.warn("[whatsapp] archivo no descargado:", e.message);
+            extra = { type: m.type, meta: { missing: true, mime: m.media.mime, name: m.media.filename } };
+          }
+        } else if (m.type === "location") extra = { type: "location", meta: m.meta };
+        if (await addMessage(c.id, "client", m.text, null, m.id, extra)) await respond(c.id);
       } catch (e) { console.error("[whatsapp]", e); }
     }
   });

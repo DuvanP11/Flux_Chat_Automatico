@@ -6,6 +6,7 @@ import { Icon } from "./Icon";
 
 const NAV = [
   { href: "/chats", label: "Chats", icon: "chat" },
+  { href: "/kpis", label: "KPI", icon: "chart" },
   { href: "/entrenador", label: "Entrenador", icon: "star" },
   { href: "/laboratorio", label: "Laboratorio", icon: "flask" },
   { href: "/ajustes", label: "Ajustes", icon: "gear" },
@@ -25,7 +26,7 @@ export default function Shell({ children }) {
         <Link href="/chats" className="logo-link" aria-label="Inicio" title="Inicio" onClick={() => { if (path === "/chats") window.dispatchEvent(new Event("flux:home")); }}>
           <img className="logo" src="/logo.svg" alt="" width={44} height={41} />
         </Link>
-        {NAV.slice(0, 3).map((n) => (
+        {NAV.slice(0, 4).map((n) => (
           <Link key={n.href} href={n.href} aria-label={n.label} title={n.label} className={`navlink ${on(n.href) ? "on" : ""}`}><Icon name={n.icon} /></Link>
         ))}
         <div style={{ flexGrow: 1 }} />

@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, Avatar, Bubble, shortTime, STAGE, tagOf } from "../components/chat-ui";
+import ChatKpis from "../components/ChatKpis";
+import Composer from "../components/Composer";
 import { Icon } from "../components/Icon";
 
 const FILTERS = [["todos", "Todos"], ["flux", "Flux"], ["humano", "Persona"], ["noleidos", "No leídos"]];
@@ -11,7 +13,6 @@ export default function ChatsPage() {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(null);
   const [detail, setDetail] = useState(null);
-  const [text, setText] = useState("");
   const [asClient, setAsClient] = useState(true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -24,6 +25,15 @@ export default function ChatsPage() {
     return () => window.removeEventListener("flux:home", home);
   }, []);
   const logEnd = useRef(null);
+  // Ubicaciones en tiempo real que comparte esta ventana: id del mensaje → seguimiento del GPS.
+  const watchers = useRef(new Map());
+  const [sharing, setSharing] = useState([]);
+  useEffect(() => {
+    const id = Number(new URLSearchParams(location.search).get("c")); // enlace desde el tablero de KPI
+    if (id) setSel(id);
+    const w = watchers.current;
+    return () => { for (const x of w.values()) x.stop(false); };
+  }, []);
 
   const loadList = useCallback(() => api("/api/chats").then((j) => setChats(j.chats)).catch(() => {}), []);
   const loadDetail = useCallback((id) => id && api(`/api/chats/${id}`).then(setDetail).catch(() => setDetail(null)), []);
@@ -42,14 +52,47 @@ export default function ChatsPage() {
   const isTest = c?.kind === "test";
   const writeAsClient = isTest && asClient;
 
-  async function send(e) {
-    e.preventDefault();
-    const t = text.trim(); if (!t || !c) return;
-    setText(""); setErr(""); setBusy(true);
-    try { await api(`/api/chats/${c.id}/messages`, { method: "POST", body: { as: writeAsClient ? "client" : "human", text: t } }); }
-    catch (x) { setErr(x.message); setText(t); }
+  const as = writeAsClient ? "client" : "human";
+  async function post(body) {
+    if (!c) return null;
+    setErr(""); setBusy(true);
+    try { return await api(`/api/chats/${c.id}/messages`, { method: "POST", body }); }
+    catch (x) { setErr(x.message); return null; }
     finally { setBusy(false); loadDetail(c.id); loadList(); }
   }
+  const sendText = async (t) => !!(await post({ as, text: t }));
+  function sendFile(file, o = {}) {
+    const f = new FormData();
+    f.append("as", as); f.append("file", file, file.name);
+    if (o.caption) f.append("caption", o.caption);
+    if (o.kind) f.append("kind", o.kind);
+    if (o.duration) f.append("duration", String(o.duration));
+    if (o.voice) f.append("voice", "1");
+    return post(f);
+  }
+  async function sendLocation(loc) {
+    const j = await post({ as, ...loc });
+    if (loc.type === "live_location" && j?.message) startLive(c.id, j.message.id, loc.minutes);
+  }
+  function startLive(convId, mid, minutes) {
+    let last = 0;
+    const url = `/api/chats/${convId}/messages/${mid}`;
+    const watch = navigator.geolocation.watchPosition((p) => {
+      if (Date.now() - last < 8000) return; // como mucho una actualización cada 8 s
+      last = Date.now();
+      api(url, { method: "PATCH", body: { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy } })
+        .then((j) => { if (j.ended) stop(false); }).catch(() => {});
+    }, () => {}, { enableHighAccuracy: true, maximumAge: 5000 });
+    const timer = setTimeout(() => stop(false), minutes * 60_000 + 1000);
+    function stop(tell = true) {
+      navigator.geolocation.clearWatch(watch); clearTimeout(timer);
+      watchers.current.delete(mid); setSharing([...watchers.current.keys()]);
+      if (tell) api(url, { method: "PATCH", body: { stop: true } }).catch(() => {}).finally(() => loadDetail(convId));
+    }
+    watchers.current.set(mid, { stop });
+    setSharing([...watchers.current.keys()]);
+  }
+  const stopLive = (m) => watchers.current.get(m.id)?.stop(true);
   async function setMode(mode) { setBusy(true); try { await api(`/api/chats/${c.id}`, { method: "PATCH", body: { mode } }); } catch (x) { setErr(x.message); } setBusy(false); loadDetail(c.id); loadList(); }
   async function createTest(e) {
     e.preventDefault();
@@ -107,20 +150,18 @@ export default function ChatsPage() {
           </header>
           <div className="log" role="log" aria-live="polite">
             {detail.messages.length === 0 && <p className="muted" style={{ alignSelf: "center", textAlign: "center", maxWidth: 380 }}>{isTest ? "Escribe abajo como si fueras el cliente. Flux le responderá como lo haría por WhatsApp." : "Aún no hay mensajes."}</p>}
-            {detail.messages.map((m) => <Bubble key={m.id} m={m} />)}
+            {detail.messages.map((m) => <Bubble key={m.id} m={m} sharing={sharing.includes(m.id)} onStopLive={stopLive} />)}
             {busy && writeAsClient && <span className="typing">Flux está escribiendo…</span>}
             <div ref={logEnd} />
           </div>
           {err && <p className="notice bad" role="alert" style={{ margin: "0 20px 8px" }}>{err}</p>}
-          <form className="composer" onSubmit={send}>
-            {isTest && (
+          <Composer key={c.id} busy={busy} onText={sendText} onFile={sendFile} onLocation={sendLocation} onError={setErr}
+            placeholder={writeAsClient ? "Escribe como el cliente…" : c.mode === "human" ? "Escribe tu respuesta al cliente" : "Escribe para intervenir (Flux se pausa en este chat)"}
+            prefix={isTest && (
               <select className="select" aria-label="Escribir como" value={asClient ? "client" : "human"} onChange={(e) => setAsClient(e.target.value === "client")} style={{ width: "auto", height: 46, borderRadius: 999 }}>
                 <option value="client">Como cliente</option><option value="human">Como asesor</option>
               </select>
-            )}
-            <label className="box"><input aria-label="Mensaje" value={text} onChange={(e) => setText(e.target.value)} placeholder={writeAsClient ? "Escribe como el cliente…" : c.mode === "human" ? "Escribe tu respuesta al cliente" : "Escribe para intervenir (Flux se pausa en este chat)"} /></label>
-            <button className="send" aria-label="Enviar" disabled={busy || !text.trim()}><Icon name="send" size={20} /></button>
-          </form>
+            )} />
         </>)}
       </section>
 
@@ -137,6 +178,7 @@ export default function ChatsPage() {
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span className="muted">Etapa</span><span>{STAGE[c.stage] ?? c.stage}</span></div>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span className="muted">Atiende</span><span>{c.mode === "human" ? "Una persona" : "Flux"}</span></div>
           </div>
+          <ChatKpis messages={detail.messages} ansSecs={detail.ansSecs} />
           <div>
             <h2 style={{ fontSize: 14, marginBottom: 6 }}>Respuestas filtro</h2>
             {c.answers.length === 0 ? <p className="small muted" style={{ margin: 0 }}>Flux las irá registrando mientras conversa.</p> :

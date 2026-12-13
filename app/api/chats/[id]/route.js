@@ -1,4 +1,5 @@
 import { run } from "@/lib/db.js";
+import { getAns } from "@/lib/kpi-settings.js";
 import { deleteConv, getConv, listMessages, patchConv, respond } from "@/lib/flux.js";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +9,7 @@ export async function GET(_req, { params }) {
   const c = await getConv(id);
   if (!c) return Response.json({ error: "Chat no encontrado." }, { status: 404 });
   if (c.unread) await run("UPDATE conversations SET unread = 0 WHERE id = ?", c.id);
-  return Response.json({ chat: { ...c, unread: 0, answers: JSON.parse(c.answers || "[]") }, messages: await listMessages(c.id) });
+  return Response.json({ chat: { ...c, unread: 0, answers: JSON.parse(c.answers || "[]") }, messages: await listMessages(c.id), ansSecs: await getAns() });
 }
 
 /** Cambia quién atiende: «flux» (Flux responde) o «human» (una persona). Al devolverlo a Flux, contesta si quedó algo pendiente. */

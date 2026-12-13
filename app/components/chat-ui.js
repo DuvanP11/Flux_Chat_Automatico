@@ -1,4 +1,6 @@
 "use client";
+import { useEffect, useRef, useState } from "react";
+import { Icon } from "./Icon";
 
 const HUES = ["#22d3ee", "#a855f7", "#2dd4bf", "#f59e0b", "#67b7ff", "#f472b6"];
 export const initials = (n) => String(n || "?").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
@@ -22,14 +24,108 @@ export function tagOf(c) {
 }
 const SOURCE = { ia: "IA", faq: "pregunta frecuente", guion: "guion", sistema: "automático" };
 
-export function Bubble({ m, children }) {
+const metaOf = (m) => { if (m.meta && typeof m.meta === "object") return m.meta; try { return JSON.parse(m.meta || "{}") || {}; } catch { return {}; } };
+const fmtClock = (s) => { s = Math.max(0, Math.round(Number(s) || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+export const fmtSize = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+const ext = (name, mime) => (String(name || "").match(/\.([a-z0-9]{1,5})$/i)?.[1] || String(mime || "").split("/")[1] || "archivo").toUpperCase().slice(0, 5);
+
+/** Nota de voz al estilo WhatsApp: reproducir, barra de avance y duración. */
+function AudioMsg({ src, duration }) {
+  const a = useRef(null);
+  const [playing, setPlaying] = useState(false), [t, setT] = useState(0), [d, setD] = useState(Number(duration) || 0), [rate, setRate] = useState(1);
+  useEffect(() => {
+    const el = a.current; if (!el) return;
+    const upd = () => { setT(el.currentTime); if (Number.isFinite(el.duration) && el.duration > 0) setD(el.duration); };
+    const end = () => { setPlaying(false); setT(0); };
+    el.addEventListener("timeupdate", upd); el.addEventListener("loadedmetadata", upd); el.addEventListener("ended", end); el.addEventListener("pause", () => setPlaying(false)); el.addEventListener("play", () => setPlaying(true));
+    return () => { el.removeEventListener("timeupdate", upd); el.removeEventListener("loadedmetadata", upd); el.removeEventListener("ended", end); };
+  }, []);
+  const toggle = () => { const el = a.current; if (!el) return; if (el.paused) { document.querySelectorAll("audio").forEach((x) => x !== el && x.pause()); el.play().catch(() => {}); } else el.pause(); };
+  const speed = () => { const r = rate === 1 ? 1.5 : rate === 1.5 ? 2 : 1; setRate(r); if (a.current) a.current.playbackRate = r; };
+  return (
+    <div className="voice">
+      <audio ref={a} src={src} preload="metadata" />
+      <button type="button" className="voice-play" onClick={toggle} aria-label={playing ? "Pausar audio" : "Reproducir audio"}><Icon name={playing ? "pause" : "play"} size={18} /></button>
+      <input type="range" className="voice-bar" min={0} max={d || 1} step={0.1} value={Math.min(t, d || 1)} aria-label="Avance del audio"
+        onChange={(e) => { if (a.current) { a.current.currentTime = Number(e.target.value); setT(Number(e.target.value)); } }} style={{ "--p": `${d ? (t / d) * 100 : 0}%` }} />
+      <span className="voice-time">{fmtClock(playing || t ? t : d)}</span>
+      <button type="button" className="voice-rate" onClick={speed} aria-label="Velocidad de reproducción">{rate}×</button>
+    </div>
+  );
+}
+
+// Mapa con mosaicos de OpenStreetMap (sin claves ni librerías): 3 × 2 mosaicos centrados en el punto.
+const TILE = 256, Z = 15;
+function MapView({ lat, lng }) {
+  const n = 2 ** Z, x = ((lng + 180) / 360) * n, r = (lat * Math.PI) / 180, y = ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n;
+  const W = 280, H = 150, px = x * TILE, py = y * TILE, left = px - W / 2, top = py - H / 2;
+  const tiles = [];
+  for (let tx = Math.floor(left / TILE); tx <= Math.floor((left + W) / TILE); tx++)
+    for (let ty = Math.floor(top / TILE); ty <= Math.floor((top + H) / TILE); ty++)
+      if (ty >= 0 && ty < n) tiles.push({ tx: ((tx % n) + n) % n, ty, l: tx * TILE - left, t: ty * TILE - top });
+  return (
+    <div className="map" style={{ width: W, height: H }}>
+      {tiles.map((t) => <img key={`${t.tx}-${t.ty}`} alt="" draggable={false} referrerPolicy="strict-origin-when-cross-origin" src={`https://tile.openstreetmap.org/${Z}/${t.tx}/${t.ty}.png`} style={{ left: t.l, top: t.t }} />)}
+      <span className="map-pin"><Icon name="pin" size={30} /></span>
+      <span className="map-osm">© OpenStreetMap</span>
+    </div>
+  );
+}
+
+function ago(iso) {
+  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+  return s < 45 ? "hace un momento" : s < 3600 ? `hace ${Math.round(s / 60)} min` : `hace ${Math.round(s / 3600)} h`;
+}
+function LocationMsg({ m, meta, onStopLive, sharing }) {
+  const live = m.type === "live_location", active = live && meta.live && Date.parse(meta.until) > Date.now();
+  const gmaps = `https://www.google.com/maps/search/?api=1&query=${meta.lat},${meta.lng}`;
+  return (
+    <div className="loc">
+      <a href={gmaps} target="_blank" rel="noopener noreferrer" aria-label="Abrir la ubicación en Google Maps"><MapView lat={meta.lat} lng={meta.lng} /></a>
+      <div className="loc-info">
+        {live ? (
+          <>
+            <b className={active ? "live-on" : ""}><Icon name="live" size={16} />{active ? "Ubicación en tiempo real" : "Ubicación en tiempo real finalizada"}</b>
+            <span className="small muted">{active ? `Hasta las ${new Date(meta.until).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" })} · actualizada ${ago(meta.updated_at)}` : `Última posición ${meta.updated_at ? ago(meta.updated_at) : ""}`}</span>
+            {active && sharing && <button type="button" className="btn sm loc-stop" onClick={() => onStopLive?.(m)}>Dejar de compartir</button>}
+          </>
+        ) : (
+          <>
+            <b><Icon name="pin" size={16} />{meta.name || "Ubicación"}</b>
+            <span className="small muted">{meta.address || `${meta.lat.toFixed(5)}, ${meta.lng.toFixed(5)}`}{meta.accuracy ? ` · precisión ${meta.accuracy} m` : ""}</span>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function MediaContent({ m, meta, onStopLive, sharing }) {
+  if (m.type === "location" || m.type === "live_location") return Number.isFinite(meta.lat) ? <LocationMsg m={m} meta={meta} onStopLive={onStopLive} sharing={sharing} /> : null;
+  if (!m.media_id) return <div className="small muted">{meta.missing ? "No se pudo descargar el archivo de WhatsApp." : "Archivo no disponible."}</div>;
+  const src = `/api/media/${m.media_id}`;
+  if (m.type === "audio") return <AudioMsg src={src} duration={meta.duration} />;
+  if (m.type === "image") return <a href={src} target="_blank" rel="noopener" className="media-img"><img src={src} alt={m.text || "Foto"} loading="lazy" /></a>;
+  if (m.type === "video") return <video className="media-video" src={src} controls preload="metadata" playsInline />;
+  return (
+    <a className="docmsg" href={`${src}?dl=1`} download={meta.name || undefined}>
+      <span className="docmsg-ico"><Icon name="doc" size={22} /><small>{ext(meta.name, meta.mime)}</small></span>
+      <span className="docmsg-name"><b className="ellipsis">{meta.name || "Documento"}</b><span className="small muted">{[meta.size && fmtSize(meta.size), ext(meta.name, meta.mime)].filter(Boolean).join(" · ")}</span></span>
+      <Icon name="download" size={18} />
+    </a>
+  );
+}
+
+export function Bubble({ m, children, onStopLive, sharing }) {
   const out = m.role !== "client";
+  const meta = metaOf(m), type = m.type || "text";
   return (
     <div className={`bubble-wrap ${out ? "out" : "in"}`}>
-      <div className={`bubble ${m.role}`}>
+      <div className={`bubble ${m.role} ${type !== "text" ? `media ${type}` : ""}`}>
         {m.role === "flux" && <div className="who flux">Flux{m.source ? ` · ${SOURCE[m.source] ?? m.source}` : ""}</div>}
         {m.role === "human" && <div className="who human">Asesor</div>}
-        {m.text}
+        {type !== "text" && <MediaContent m={m} meta={meta} onStopLive={onStopLive} sharing={sharing} />}
+        {m.text && <div className={type !== "text" ? "caption" : undefined}>{m.text}</div>}
         <div className="time">{shortTime(m.created_at)}</div>
       </div>
       {children}
@@ -38,7 +134,8 @@ export function Bubble({ m, children }) {
 }
 
 export async function api(url, opts = {}) {
-  const res = await fetch(url, { ...opts, headers: { "content-type": "application/json", ...(opts.headers ?? {}) }, body: opts.body ? JSON.stringify(opts.body) : undefined, cache: "no-store" });
+  const form = typeof FormData !== "undefined" && opts.body instanceof FormData; // archivos: el navegador arma el multipart
+  const res = await fetch(url, { ...opts, headers: { ...(form ? {} : { "content-type": "application/json" }), ...(opts.headers ?? {}) }, body: opts.body ? (form ? opts.body : JSON.stringify(opts.body)) : undefined, cache: "no-store" });
   if (res.status === 401) { location.assign(`/login?next=${encodeURIComponent(location.pathname)}`); throw new Error("Sesión vencida."); }
   const j = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(j.error || `Error ${res.status}`);
