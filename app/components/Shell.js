@@ -23,14 +23,15 @@ export default function Shell({ children }) {
   return (
     <div className="app">
       <nav className="rail" aria-label="Módulos">
-        <Link href="/chats" className="logo-link" aria-label="Inicio" title="Inicio" onClick={() => { if (path === "/chats") window.dispatchEvent(new Event("flux:home")); }}>
+        <Link href="/chats" className="logo-link" aria-label="Inicio" onClick={() => { if (path === "/chats") window.dispatchEvent(new Event("flux:home")); }}>
           <img className="logo" src="/logo.svg" alt="" width={44} height={41} />
+          <span className="rtip" aria-hidden="true">Inicio</span>
         </Link>
         {NAV.slice(0, 4).map((n) => (
-          <Link key={n.href} href={n.href} aria-label={n.label} title={n.label} className={`navlink ${on(n.href) ? "on" : ""}`}><Icon name={n.icon} /></Link>
+          <Link key={n.href} href={n.href} aria-label={n.label} className={`navlink ${on(n.href) ? "on" : ""}`}><Icon name={n.icon} /><span className="rtip" aria-hidden="true">{n.label}</span></Link>
         ))}
         <div style={{ flexGrow: 1 }} />
-        <Link href="/ajustes" aria-label="Ajustes" title="Ajustes" className={`navlink ${on("/ajustes") ? "on" : ""}`}><Icon name="gear" /></Link>
+        <Link href="/ajustes" aria-label="Ajustes" className={`navlink ${on("/ajustes") ? "on" : ""}`}><Icon name="gear" /><span className="rtip" aria-hidden="true">Ajustes</span></Link>
       </nav>
       {children}
       <nav className="tabbar" aria-label="Módulos">
