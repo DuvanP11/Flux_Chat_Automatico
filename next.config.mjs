@@ -5,9 +5,15 @@ export const embedOrigins = (process.env.FLUX_EMBED_ORIGINS
   ?? (process.env.NODE_ENV === "production" ? "https://fluxa-ia.com https://www.fluxa-ia.com" : "http://localhost:8000 http://127.0.0.1:8000"))
   .split(/\s+/).filter((o) => /^https?:\/\/[\w.-]+(:\d+)?$/.test(o));
 
+// En desarrollo, el celular abre Flux por la IP de este computador en la red (QR de FluxLink).
+import { networkInterfaces } from "node:os";
+const lanHosts = process.env.NODE_ENV === "production" ? [] : Object.values(networkInterfaces()).flat()
+  .filter((i) => i && i.family === "IPv4" && !i.internal).map((i) => i.address);
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  allowedDevOrigins: lanHosts,
   devIndicators: false,
   serverExternalPackages: ["@libsql/client", "libsql"],
   async headers() {

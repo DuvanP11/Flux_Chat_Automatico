@@ -1,25 +1,33 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
 
+// tip = la burbuja que aparece al pasar el mouse por el menú lateral; short = nombre en la barra del celular.
+// staff = solo administrador y líderes (las personas del equipo no entrenan a Flux).
 const NAV = [
   { href: "/chats", label: "Chats", icon: "chat" },
   { href: "/kpis", label: "KPI", icon: "chart" },
-  { href: "/entrenador", label: "Entrenador", icon: "star" },
-  { href: "/laboratorio", label: "Laboratorio", icon: "flask" },
+  { href: "/entrenador", label: "Entrenador", icon: "star", staff: true },
+  { href: "/laboratorio", label: "Laboratorio", short: "Lab", icon: "flask", staff: true },
+  { href: "/equipos", label: "FluxLink", tip: "FluxLink · Conecta tu equipo", icon: "qr", fancy: true },
   { href: "/ajustes", label: "Ajustes", icon: "gear" },
 ];
 
 export default function Shell({ children }) {
   const path = usePathname();
+  const [me, setMe] = useState(null);
   useEffect(() => {
     // Instalable como app (PWA): el service worker guarda la interfaz para abrirla rápido.
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
   }, []);
+  const bare = path === "/login" || path.startsWith("/unirse"); // ingreso y FluxLink van sin menú
+  useEffect(() => { if (!bare) fetch("/api/me", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then(setMe).catch(() => {}); }, [bare]);
   const on = (h) => path === h || path.startsWith(h + "/");
-  if (path === "/login") return children; // la pantalla de ingreso va sin menú
+  if (bare) return children;
+  const nav = NAV.filter((n) => !n.staff || !me || me.admin || me.leader);
+  const side = nav.filter((n) => n.href !== "/ajustes");
   return (
     <div className="app">
       <nav className="rail" aria-label="Módulos">
@@ -27,15 +35,15 @@ export default function Shell({ children }) {
           <img className="logo" src="/logo.svg" alt="" width={44} height={41} />
           <span className="rtip" aria-hidden="true">Inicio</span>
         </Link>
-        {NAV.slice(0, 4).map((n) => (
-          <Link key={n.href} href={n.href} aria-label={n.label} className={`navlink ${on(n.href) ? "on" : ""}`}><Icon name={n.icon} /><span className="rtip" aria-hidden="true">{n.label}</span></Link>
+        {side.map((n) => (
+          <Link key={n.href} href={n.href} aria-label={n.tip || n.label} className={`navlink ${n.fancy ? "fancy" : ""} ${on(n.href) ? "on" : ""}`}><Icon name={n.icon} /><span className="rtip" aria-hidden="true">{n.fancy ? <><b className="rtip-brand">FluxLink</b> · Conecta tu equipo</> : n.tip || n.label}</span></Link>
         ))}
         <div style={{ flexGrow: 1 }} />
         <Link href="/ajustes" aria-label="Ajustes" className={`navlink ${on("/ajustes") ? "on" : ""}`}><Icon name="gear" /><span className="rtip" aria-hidden="true">Ajustes</span></Link>
       </nav>
       {children}
       <nav className="tabbar" aria-label="Módulos">
-        {NAV.map((n) => <Link key={n.href} href={n.href} className={on(n.href) ? "on" : ""}><Icon name={n.icon} />{n.label}</Link>)}
+        {nav.map((n) => <Link key={n.href} href={n.href} className={on(n.href) ? "on" : ""} aria-label={n.tip || n.label}><Icon name={n.icon} />{n.short || n.label}</Link>)}
       </nav>
     </div>
   );

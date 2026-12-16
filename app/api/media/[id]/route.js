@@ -1,3 +1,4 @@
+import { convFor, getViewer } from "@/lib/access.js";
 import { getMedia, inlineSafe } from "@/lib/media.js";
 import { embedOrigins } from "@/next.config.mjs";
 
@@ -12,6 +13,8 @@ export async function GET(req, { params }) {
   const { id } = await params;
   const f = await getMedia(id);
   if (!f) return new Response("No encontrado", { status: 404 });
+  // FluxLink: solo quien puede ver el chat ve sus archivos (los del Laboratorio son del administrador).
+  try { const v = await getViewer(req); if (!v.admin) await convFor(v, f.conv_id); } catch { return new Response("No encontrado", { status: 404 }); }
   const inline = inlineSafe(f.mime) && new URL(req.url).searchParams.get("dl") !== "1";
   const name = (f.name || `archivo-${f.id}`).replace(/["\r\n]/g, "");
   const headers = {

@@ -4,11 +4,28 @@ import { api, Avatar, Bubble, shortTime, STAGE, tagOf } from "../components/chat
 import ChatKpis from "../components/ChatKpis";
 import Composer from "../components/Composer";
 import { Icon } from "../components/Icon";
+import Modal from "../components/Modal";
 
-const FILTERS = [["todos", "Todos"], ["flux", "Flux"], ["humano", "Persona"], ["noleidos", "No leídos"]];
+const FILTERS = [["todos", "Todos"], ["noleidos", "No leídos"], ["favoritos", "Favoritos"], ["flux", "Flux"], ["humano", "Persona"]];
+const PIN_LIMIT = 3;
+const MUTE_OPTS = [["8h", "8 horas"], ["1w", "1 semana"], ["always", "Siempre"]];
+const LONG_MS = 480; // mantener oprimido (dedo, lápiz o mouse) para seleccionar, como en WhatsApp
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+function ToolBtn({ icon, tip, onClick, ...rest }) {
+  return <button type="button" className="icon-btn tb" onClick={onClick} aria-label={tip} {...rest}><Icon name={icon} /><span className="btip" aria-hidden="true">{tip}</span></button>;
+}
+function MenuItem({ icon, label, onClick, danger, hint }) {
+  return (
+    <button type="button" role="menuitem" className={`sm-item ${danger ? "danger" : ""}`} onClick={onClick}>
+      <span className="sm-ico"><Icon name={icon} size={18} /></span><span className="sm-txt">{label}{hint && <small>{hint}</small>}</span>
+    </button>
+  );
+}
 
 export default function ChatsPage() {
   const [chats, setChats] = useState([]);
+  const [me, setMe] = useState(null);
   const [filter, setFilter] = useState("todos");
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(null);
@@ -19,43 +36,135 @@ export default function ChatsPage() {
   const [creating, setCreating] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false); // celular y tablet: la ficha se abre al tocar la foto de perfil
   const [newName, setNewName] = useState(""), [newCompany, setNewCompany] = useState("");
+  // Selección (mantener oprimido) y lo que cuelga de ella
+  const [picked, setPicked] = useState([]);
+  const [archivedView, setArchivedView] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [dialog, setDialog] = useState(null); // { type, ... }
+  const [toast, setToast] = useState("");
+  const [teams, setTeams] = useState([]);
+  const openInfoNext = useRef(false);
+
+  const clearPick = useCallback(() => { setPicked([]); setMenu(false); }, []);
   useEffect(() => {
-    // Logo de Flux = inicio: si ya estás en Chats, cierra el chat abierto y limpia búsqueda y filtros.
-    const home = () => { setSel(null); setDetail(null); setFilter("todos"); setQ(""); setCreating(false); setErr(""); setInfoOpen(false); };
+    // Logo de Flux = inicio: si ya estás en Chats, cierra el chat abierto y limpia búsqueda, filtros y selección.
+    const home = () => { setSel(null); setDetail(null); setFilter("todos"); setQ(""); setCreating(false); setErr(""); setInfoOpen(false); setArchivedView(false); clearPick(); };
     window.addEventListener("flux:home", home);
     return () => window.removeEventListener("flux:home", home);
-  }, []);
+  }, [clearPick]);
   const logEnd = useRef(null);
-  useEffect(() => { setInfoOpen(false); }, [sel]);
+  useEffect(() => { setInfoOpen(openInfoNext.current); openInfoNext.current = false; }, [sel]);
   useEffect(() => {
     if (!infoOpen) return;
     const esc = (e) => e.key === "Escape" && setInfoOpen(false);
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
   }, [infoOpen]);
+  useEffect(() => {
+    if (!picked.length || dialog) return;
+    const esc = (e) => { if (e.key === "Escape") { if (menu) setMenu(false); else clearPick(); } };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [picked.length, menu, dialog, clearPick]);
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(""), 3200); return () => clearTimeout(t); }, [toast]);
   // Ubicaciones en tiempo real que comparte esta ventana: id del mensaje → seguimiento del GPS.
   const watchers = useRef(new Map());
   const [sharing, setSharing] = useState([]);
   useEffect(() => {
-    const id = Number(new URLSearchParams(location.search).get("c")); // enlace desde el tablero de KPI
+    const id = Number(new URLSearchParams(location.search).get("c")); // enlace desde el tablero de KPI o un acceso directo
     if (id) setSel(id);
+    api("/api/compartir").then((j) => setTeams(j.teams || [])).catch(() => {});
     const w = watchers.current;
     return () => { for (const x of w.values()) x.stop(false); };
   }, []);
 
-  const loadList = useCallback(() => api("/api/chats").then((j) => setChats(j.chats)).catch(() => {}), []);
+  const loadList = useCallback(() => api("/api/chats").then((j) => { setChats(j.chats); setMe(j.me); }).catch(() => {}), []);
   const loadDetail = useCallback((id) => id && api(`/api/chats/${id}`).then(setDetail).catch(() => setDetail(null)), []);
   useEffect(() => { loadList(); const t = setInterval(loadList, 3000); return () => clearInterval(t); }, [loadList]);
   useEffect(() => { if (!sel) return; loadDetail(sel); const t = setInterval(() => loadDetail(sel), 2000); return () => clearInterval(t); }, [sel, loadDetail]);
   useEffect(() => { logEnd.current?.scrollIntoView({ block: "end" }); }, [detail?.messages?.length, busy]);
+  // Pestaña del navegador: no leídos de los chats sin silenciar ni archivar.
+  useEffect(() => {
+    const n = chats.filter((c) => c.unread > 0 && !c.muted && !c.archived).length;
+    document.title = n ? `(${n}) Flux · Fluxa` : "Flux · Fluxa";
+  }, [chats]);
 
+  const lists = [...new Set(chats.map((c) => c.list).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
+  const archived = chats.filter((c) => c.archived);
   const shown = chats.filter((c) => {
+    if (c.archived !== archivedView) return false;
     if (q && !`${c.name} ${c.company ?? ""} ${c.phone ?? ""}`.toLowerCase().includes(q.toLowerCase())) return false;
     if (filter === "flux") return c.mode === "flux";
     if (filter === "humano") return c.mode === "human";
     if (filter === "noleidos") return c.unread > 0;
+    if (filter === "favoritos") return c.favorite;
+    if (filter.startsWith("lista:")) return c.list === filter.slice(6);
     return true;
-  });
+  }).sort((a, b) => (b.pinned_at ? 1 : 0) - (a.pinned_at ? 1 : 0) || (a.pinned_at && b.pinned_at ? b.pinned_at.localeCompare(a.pinned_at) : 0));
+  useEffect(() => { if (filter.startsWith("lista:") && !lists.includes(filter.slice(6))) setFilter("todos"); }, [filter, lists.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Selección ──
+  const pickedChats = chats.filter((c) => picked.includes(c.id));
+  const selecting = picked.length > 0;
+  useEffect(() => { // si un chat seleccionado desaparece de la lista, sale de la selección
+    if (picked.length && pickedChats.length !== picked.length) setPicked(pickedChats.map((c) => c.id));
+  }, [chats]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toggle = (id, only) => setPicked((p) => (p.includes(id) ? (only ? p : p.filter((x) => x !== id)) : [...p, id]));
+  const press = useRef({ t: 0, x: 0, y: 0, fired: false });
+  function pressStart(e, id) {
+    if (e.button > 0) return; // clic derecho: lo maneja onContextMenu
+    const p = press.current; clearTimeout(p.t);
+    Object.assign(p, { fired: false, x: e.clientX, y: e.clientY });
+    p.t = setTimeout(() => { p.t = 0; p.fired = true; navigator.vibrate?.(25); toggle(id, true); }, LONG_MS);
+  }
+  function pressMove(e) { const p = press.current; if (p.t && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) { clearTimeout(p.t); p.t = 0; } }
+  function pressEnd() { const p = press.current; clearTimeout(p.t); p.t = 0; }
+  function rowClick(id) {
+    if (press.current.fired) { press.current.fired = false; return; } // venía de mantener oprimido
+    if (selecting) return toggle(id);
+    setSel(id); setErr("");
+  }
+  function rowMenu(e, id) { e.preventDefault(); pressEnd(); if (!press.current.fired) toggle(id, true); press.current.fired = true; }
+
+  const all = (k) => pickedChats.length > 0 && pickedChats.every((c) => c[k]);
+  const one = pickedChats.length === 1 ? pickedChats[0] : null;
+  async function act(action, value, msg) {
+    setMenu(false);
+    try {
+      await api("/api/chats/actions", { method: "POST", body: { ids: picked, action, value } });
+      if (msg) setToast(msg);
+      clearPick(); setDialog(null);
+      if (action === "delete" && picked.includes(sel)) { setSel(null); setDetail(null); }
+      await loadList(); if (sel) loadDetail(sel);
+    } catch (x) {
+      if (x.data?.paywall) { setDialog({ type: "pro", pinned: x.data.pinned }); return; }
+      setToast(x.message);
+    }
+  }
+  const n = picked.length, chatsN = plural(n, "chat", "chats");
+  function pinToggle() {
+    if (all("pinned_at")) return act("unpin", null, n === 1 ? "Chat desfijado" : `${chatsN} desfijados`);
+    const already = chats.filter((c) => c.pinned_at).length;
+    const adding = pickedChats.filter((c) => !c.pinned_at).length;
+    if (already + adding > PIN_LIMIT) return setDialog({ type: "pro", pinned: already });
+    act("pin", null, n === 1 ? "Chat fijado" : `${chatsN} fijados`);
+  }
+  async function shortcut() {
+    setMenu(false);
+    const c = one; if (!c) return;
+    const url = `${location.origin}/chats?c=${c.id}`;
+    if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+      try { await navigator.share({ title: `${c.name} · Flux`, url }); clearPick(); return; } catch (e) { if (e?.name === "AbortError") return; }
+    }
+    setDialog({ type: "shortcut", url, name: c.name });
+  }
+  function viewContact() {
+    const c = one; setMenu(false); clearPick();
+    if (!c) return;
+    openInfoNext.current = true;
+    if (sel === c.id) setInfoOpen(true); else setSel(c.id);
+  }
+
   const c = detail?.chat;
   const isTest = c?.kind === "test";
   const writeAsClient = isTest && asClient;
@@ -114,46 +223,121 @@ export default function ChatsPage() {
   async function createTest(e) {
     e.preventDefault();
     const j = await api("/api/chats", { method: "POST", body: { name: newName, company: newCompany } });
-    setCreating(false); setNewName(""); setNewCompany(""); setAsClient(true); await loadList(); setSel(j.chat.id);
+    setCreating(false); setNewName(""); setNewCompany(""); setAsClient(true); setArchivedView(false); await loadList(); setSel(j.chat.id);
   }
   async function removeTest() {
     if (!confirm("¿Borrar este chat de prueba?")) return;
     await api(`/api/chats/${c.id}`, { method: "DELETE" }); setSel(null); setDetail(null); loadList();
   }
+  async function unblockOpen() {
+    try { await api("/api/chats/actions", { method: "POST", body: { ids: [c.id], action: "unblock" } }); setToast("Chat desbloqueado"); } catch (x) { setErr(x.message); }
+    loadDetail(c.id); loadList();
+  }
+  const [tTeam, setTTeam] = useState(""), [tCode, setTCode] = useState(""), [tMsg, setTMsg] = useState("");
+  useEffect(() => { setTTeam(""); setTCode(""); setTMsg(""); }, [sel]);
+  async function transfer(body) {
+    setTMsg("");
+    try { const j = await api(`/api/chats/${c.id}`, { method: "PATCH", body: { transfer: body } }); setTMsg(`Transferido a ${j.to}.`); setTCode(""); loadDetail(c.id); loadList(); }
+    catch (x) { setTMsg(x.message); }
+  }
 
   return (
     <main className="main" data-open={sel ? "1" : "0"}>
       <section className="list" aria-label="Lista de chats">
-        <div className="list-head">
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <h1 style={{ fontSize: 22 }}>Chats</h1>
-            <button className="btn sm" onClick={() => setCreating(!creating)} aria-expanded={creating}><Icon name="plus" size={16} />Chat de prueba</button>
+        {selecting ? (
+          <div className="sel-bar" role="toolbar" aria-label={`${chatsN} seleccionados`}>
+            <button type="button" className="icon-btn" onClick={clearPick} aria-label="Cancelar selección"><Icon name="back" /></button>
+            <b className="sel-n" aria-live="polite">{n}</b>
+            <span style={{ flex: 1 }} />
+            <ToolBtn icon={all("pinned_at") ? "thumbOff" : "thumb"} tip={all("pinned_at") ? "Desfijar" : "Fijar"} onClick={pinToggle} />
+            <ToolBtn icon="trash" tip="Eliminar" onClick={() => { setMenu(false); setDialog({ type: "delete" }); }} />
+            <ToolBtn icon={all("muted") ? "bell" : "bellOff"} tip={all("muted") ? "Activar notificaciones" : "Silenciar"} onClick={() => { setMenu(false); if (all("muted")) act("unmute", null, "Notificaciones activadas"); else setDialog({ type: "mute", value: "8h" }); }} />
+            <ToolBtn icon={archivedView ? "unarchive" : "archive"} tip={archivedView ? "Desarchivar" : "Archivar"} onClick={() => act(archivedView ? "unarchive" : "archive", null, archivedView ? (n === 1 ? "Chat desarchivado" : `${chatsN} desarchivados`) : (n === 1 ? "Chat archivado" : `${chatsN} archivados`))} />
+            <div className="sm-wrap">
+              <ToolBtn icon="dots" tip="Más opciones" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-haspopup="menu" />
+              {menu && (<>
+                <div className="sm-back" onPointerDown={() => setMenu(false)} />
+                <div className="sel-menu" role="menu" aria-label="Más opciones">
+                  {one && <MenuItem icon="shortcut" label="Crear acceso directo" onClick={shortcut} />}
+                  {one && <MenuItem icon="user" label="Ver contacto" onClick={viewContact} />}
+                  {pickedChats.some((x) => x.unread > 0)
+                    ? <MenuItem icon="checks" label="Marcar como leído" onClick={() => act("read", null, "Marcado como leído")} />
+                    : <MenuItem icon="unreadDot" label="Marcar como no leído" onClick={() => act("unread", null, "Marcado como no leído")} />}
+                  <MenuItem icon="selectAll" label="Seleccionar todos" onClick={() => { setPicked(shown.map((x) => x.id)); setMenu(false); }} />
+                  <MenuItem icon="shield" label={all("restricted") ? "Quitar restricción" : "Restringir chat"} hint={all("restricted") ? null : "Solo tú y tus líderes"} onClick={() => act(all("restricted") ? "unrestrict" : "restrict", null, all("restricted") ? "Restricción quitada" : "Chat restringido: no se comparte")} />
+                  <MenuItem icon={all("favorite") ? "starFill" : "star"} label={all("favorite") ? "Quitar de Favoritos" : "Añadir a Favoritos"} onClick={() => act(all("favorite") ? "unfavorite" : "favorite", null, all("favorite") ? "Quitado de Favoritos" : "Añadido a Favoritos")} />
+                  <MenuItem icon="list" label="Añadir a lista" onClick={() => { setMenu(false); setDialog({ type: "list", value: one?.list || lists[0] || "", name: "" }); }} />
+                  <MenuItem icon="eraser" label="Vaciar chat" onClick={() => { setMenu(false); setDialog({ type: "clear" }); }} />
+                  <MenuItem icon="block" danger={!all("blocked")} label={all("blocked") ? "Desbloquear" : "Bloquear"} onClick={() => { setMenu(false); if (all("blocked")) act("unblock", null, "Desbloqueado"); else setDialog({ type: "block" }); }} />
+                </div>
+              </>)}
+            </div>
           </div>
-          {creating && (
-            <form onSubmit={createTest} className="card" style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
-              <p className="small muted" style={{ margin: 0 }}>Simula a un cliente que le escribe al negocio: tú escribes como el cliente y Flux responde de verdad.</p>
-              <input className="input" aria-label="Nombre del cliente" placeholder="Nombre del cliente" value={newName} onChange={(e) => setNewName(e.target.value)} />
-              <input className="input" aria-label="Empresa" placeholder="Empresa (opcional)" value={newCompany} onChange={(e) => setNewCompany(e.target.value)} />
-              <button className="btn primary">Crear chat</button>
-            </form>
-          )}
-          <label className="search"><Icon name="search" size={18} /><input aria-label="Buscar chat" placeholder="Buscar por nombre o empresa" value={q} onChange={(e) => setQ(e.target.value)} /></label>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            {FILTERS.map(([k, l]) => <button key={k} className={`chip ${filter === k ? "on" : ""}`} onClick={() => setFilter(k)}>{l}</button>)}
+        ) : (
+          <div className="list-head">
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              {archivedView
+                ? <div style={{ display: "flex", alignItems: "center", gap: 4, marginLeft: -10 }}><button type="button" className="icon-btn" onClick={() => setArchivedView(false)} aria-label="Volver a los chats"><Icon name="back" /></button><h1 style={{ fontSize: 22 }}>Archivados</h1></div>
+                : <h1 style={{ fontSize: 22 }}>Chats</h1>}
+              {!archivedView && <button className="btn sm" onClick={() => setCreating(!creating)} aria-expanded={creating}><Icon name="plus" size={16} />Chat de prueba</button>}
+            </div>
+            {creating && !archivedView && (
+              <form onSubmit={createTest} className="card" style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+                <p className="small muted" style={{ margin: 0 }}>Simula a un cliente que le escribe al negocio: tú escribes como el cliente y Flux responde de verdad.</p>
+                <input className="input" aria-label="Nombre del cliente" placeholder="Nombre del cliente" value={newName} onChange={(e) => setNewName(e.target.value)} />
+                <input className="input" aria-label="Empresa" placeholder="Empresa (opcional)" value={newCompany} onChange={(e) => setNewCompany(e.target.value)} />
+                <button className="btn primary">Crear chat</button>
+              </form>
+            )}
+            <label className="search"><Icon name="search" size={18} /><input aria-label="Buscar chat" placeholder="Buscar por nombre o empresa" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+            <div className="chips">
+              {FILTERS.map(([k, l]) => <button key={k} className={`chip ${filter === k ? "on" : ""}`} onClick={() => setFilter(k)}>{l}</button>)}
+              {lists.map((l) => <button key={l} className={`chip ${filter === "lista:" + l ? "on" : ""}`} onClick={() => setFilter("lista:" + l)}><Icon name="list" size={13} />{l}</button>)}
+            </div>
           </div>
-        </div>
+        )}
         <div className="rows">
-          {shown.length === 0 && <p className="muted" style={{ padding: "8px 18px" }}>{chats.length ? "Ningún chat coincide." : "Aún no hay chats. Cuando un cliente escriba por WhatsApp aparecerá aquí. Mientras tanto, crea un chat de prueba."}</p>}
-          {shown.map((x) => { const [tl, tc] = tagOf(x); const on = x.id === sel; return (
-            <button key={x.id} className={`row ${on ? "on" : ""}`} onClick={() => { setSel(x.id); setErr(""); }}>
-              <Avatar id={x.id} name={x.name} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span className="ellipsis" style={{ fontWeight: 600 }}>{x.name}</span><span className="small muted" style={{ flexShrink: 0 }}>{shortTime(x.updated_at)}</span></div>
-                <div className="ellipsis muted" style={{ fontSize: 13 }}>{x.last_text || "Sin mensajes"}</div>
-                <div style={{ display: "flex", gap: 6, marginTop: 6, alignItems: "center" }}><span className={`tag ${tc}`}>{tl}</span>{x.kind === "test" && <span className="tag">Prueba</span>}{x.unread > 0 && !on && <span className="badge">{x.unread}</span>}</div>
-              </div>
-            </button>); })}
+          {!archivedView && archived.length > 0 && !q && (
+            <button type="button" className="row arch-row" onClick={() => { setArchivedView(true); clearPick(); }}>
+              <span className="arch-ico"><Icon name="archive" size={20} /></span>
+              <span style={{ flex: 1, fontWeight: 600 }}>Archivados</span>
+              <span className="small arch-n">{archived.filter((x) => x.unread > 0).length || archived.length}</span>
+            </button>
+          )}
+          {shown.length === 0 && <p className="muted" style={{ padding: "8px 18px" }}>{archivedView ? "No hay chats archivados." : chats.length ? "Ningún chat coincide." : "Aún no hay chats. Cuando un cliente escriba por WhatsApp aparecerá aquí. Mientras tanto, crea un chat de prueba."}</p>}
+          {shown.map((x) => {
+            const [tl, tc] = tagOf(x); const on = x.id === sel; const isPicked = picked.includes(x.id);
+            const area = (me?.admin || me?.leader || !x.mine) && (x.team_name || (me?.admin ? "Sin área" : null));
+            return (
+              <button key={x.id} className={`row ${on && !selecting ? "on" : ""} ${isPicked ? "picked" : ""}`} aria-pressed={selecting ? isPicked : undefined}
+                onClick={() => rowClick(x.id)} onContextMenu={(e) => rowMenu(e, x.id)}
+                onPointerDown={(e) => pressStart(e, x.id)} onPointerMove={pressMove} onPointerUp={pressEnd} onPointerLeave={pressEnd} onPointerCancel={pressEnd}>
+                <span className="av-wrap"><Avatar id={x.id} name={x.name} />{isPicked && <span className="av-check" aria-hidden="true"><Icon name="check" size={13} /></span>}</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span className="ellipsis" style={{ fontWeight: 600 }}>{x.name}</span><span className={`small ${x.unread > 0 && !x.muted ? "acc-time" : "muted"}`} style={{ flexShrink: 0 }}>{shortTime(x.updated_at)}</span></div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <span className="ellipsis muted" style={{ fontSize: 13, flex: 1 }}>{x.blocked ? "Bloqueado" : x.last_text || "Sin mensajes"}</span>
+                    <span className="row-ico">
+                      {x.muted && <span title="Silenciado"><Icon name="bellOff" size={15} /></span>}
+                      {x.pinned_at && <span title="Fijado"><Icon name="thumb" size={15} /></span>}
+                      {x.unread > 0 && !on && <span className={`badge ${x.muted ? "mute" : ""}`}>{x.unread}</span>}
+                    </span>
+                  </div>
+                  <div className="row-tags">
+                    <span className={`tag ${tc}`}>{tl}</span>
+                    {x.kind === "test" && <span className="tag">Prueba</span>}
+                    {area && <span className="tag area"><Icon name="users" size={11} />{area}</span>}
+                    {!x.mine && x.agent_name && (me?.admin || me?.leader || x.agent_id) && <span className="tag">{x.agent_name}</span>}
+                    {x.favorite && <span className="tag fav" title="Favorito"><Icon name="starFill" size={11} /></span>}
+                    {x.restricted && <span className="tag" title="Restringido: no se comparte"><Icon name="lock" size={11} /></span>}
+                    {x.list && <span className="tag"><Icon name="list" size={11} />{x.list}</span>}
+                    {x.blocked && <span className="tag no">Bloqueado</span>}
+                  </div>
+                </div>
+              </button>);
+          })}
         </div>
+        {!selecting && shown.length > 0 && <p className="list-hint small muted">Mantén oprimido un chat (o clic derecho) para fijarlo, archivarlo, silenciarlo y más.</p>}
       </section>
 
       <section className="conv" aria-label="Conversación">
@@ -162,10 +346,10 @@ export default function ChatsPage() {
             <button className="icon-btn only-mobile" onClick={() => { setSel(null); setDetail(null); }} aria-label="Volver a los chats"><Icon name="back" /></button>
             <button type="button" className="conv-who" onClick={() => setInfoOpen(true)} aria-label={`Ver la ficha y los tiempos de ${c.name}`} title="Ver ficha del cliente">
               <Avatar id={c.id} name={c.name} size={42} />
-              <span className="conv-who-txt"><span className="ellipsis" style={{ fontWeight: 600, fontSize: 16 }}>{c.name}</span><span className="small muted ellipsis">{[c.company, c.phone && `+${c.phone}`, isTest && "chat de prueba"].filter(Boolean).join(" · ")}<span className="conv-who-hint"> · toca para ver la ficha</span></span></span>
+              <span className="conv-who-txt"><span className="ellipsis" style={{ fontWeight: 600, fontSize: 16 }}>{c.name}{c.restricted && <span className="who-lock" title="Restringido"><Icon name="lock" size={13} /></span>}</span><span className="small muted ellipsis">{[c.company, c.phone && `+${c.phone}`, isTest && "chat de prueba", c.team?.name].filter(Boolean).join(" · ")}<span className="conv-who-hint"> · toca para ver la ficha</span></span></span>
             </button>
-            <span className={`tag mode-tag ${c.mode === "human" ? "human" : "flux"}`} style={{ fontSize: 12, padding: "6px 12px" }}>{c.mode === "human" ? "Atiende una persona" : "Flux responde"}</span>
-            <button className="btn mode-btn" disabled={busy} onClick={() => setMode(c.mode === "human" ? "flux" : "human")}>{c.mode === "human" ? "Devolver a Flux" : "Tomar el chat"}</button>
+            {!c.blocked && <span className={`tag mode-tag ${c.mode === "human" ? "human" : "flux"}`} style={{ fontSize: 12, padding: "6px 12px" }}>{c.mode === "human" ? "Atiende una persona" : "Flux responde"}</span>}
+            {!c.blocked && <button className="btn mode-btn" disabled={busy} onClick={() => setMode(c.mode === "human" ? "flux" : "human")}>{c.mode === "human" ? "Devolver a Flux" : "Tomar el chat"}</button>}
           </header>
           <div className="log" role="log" aria-live="polite">
             {detail.messages.length === 0 && <p className="muted" style={{ alignSelf: "center", textAlign: "center", maxWidth: 380 }}>{isTest ? "Escribe abajo como si fueras el cliente. Flux le responderá como lo haría por WhatsApp." : "Aún no hay mensajes."}</p>}
@@ -174,13 +358,17 @@ export default function ChatsPage() {
             <div ref={logEnd} />
           </div>
           {err && <p className="notice bad" role="alert" style={{ margin: "0 20px 8px" }}>{err}</p>}
-          <Composer key={c.id} busy={busy} onText={sendText} onFile={sendFile} onLocation={sendLocation} onError={setErr}
-            placeholder={writeAsClient ? "Escribe como el cliente…" : c.mode === "human" ? "Escribe tu respuesta al cliente" : "Escribe para intervenir (Flux se pausa en este chat)"}
-            prefix={isTest && (
-              <select className="select as-select" aria-label="Escribir como" title="Escribir como" value={asClient ? "client" : "human"} onChange={(e) => setAsClient(e.target.value === "client")}>
-                <option value="client">Cliente</option><option value="human">Asesor</option>
-              </select>
-            )} />
+          {c.blocked ? (
+            <div className="blocked-bar"><Icon name="block" size={18} /><span>Bloqueaste este chat. Flux no le responde y sus mensajes nuevos no llegan.</span><button className="btn sm" onClick={unblockOpen}>Desbloquear</button></div>
+          ) : (
+            <Composer key={c.id} busy={busy} onText={sendText} onFile={sendFile} onLocation={sendLocation} onError={setErr}
+              placeholder={writeAsClient ? "Escribe como el cliente…" : c.mode === "human" ? "Escribe tu respuesta al cliente" : "Escribe para intervenir (Flux se pausa en este chat)"}
+              prefix={isTest && (
+                <select className="select as-select" aria-label="Escribir como" title="Escribir como" value={asClient ? "client" : "human"} onChange={(e) => setAsClient(e.target.value === "client")}>
+                  <option value="client">Cliente</option><option value="human">Asesor</option>
+                </select>
+              )} />
+          )}
         </>)}
       </section>
 
@@ -200,7 +388,26 @@ export default function ChatsPage() {
             <div className="bar"><div style={{ width: `${c.interest ?? 0}%` }} /></div>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span className="muted">Etapa</span><span>{STAGE[c.stage] ?? c.stage}</span></div>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span className="muted">Atiende</span><span>{c.mode === "human" ? "Una persona" : "Flux"}</span></div>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, gap: 8 }}><span className="muted">Área</span><span style={{ textAlign: "right" }}>{c.team?.name ?? "Sin área"}</span></div>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, gap: 8 }}><span className="muted">Asignado a</span><span style={{ textAlign: "right" }}>{c.agent ? `${c.agent.name} · ${c.agent.code}` : "Nadie aún (fila del área)"}</span></div>
           </div>
+          {c.canManage && (
+            <div className="card transfer" style={{ padding: 16, background: "var(--raised)" }}>
+              <h2 style={{ fontSize: 14, display: "flex", alignItems: "center", gap: 6 }}><Icon name="transfer" size={16} />Transferir chat</h2>
+              <div className="tr-row">
+                <select className="select" aria-label="Área de destino" value={tTeam} onChange={(e) => setTTeam(e.target.value)}>
+                  <option value="">A un área…</option>
+                  {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+                <button className="btn sm" disabled={!tTeam} onClick={() => transfer({ team_id: Number(tTeam) })}>Enviar</button>
+              </div>
+              <form className="tr-row" onSubmit={(e) => { e.preventDefault(); transfer({ code: tCode }); }}>
+                <input className="input" aria-label="ID de la persona" placeholder="O a una persona: FX-XXXXXX" value={tCode} onChange={(e) => setTCode(e.target.value.toUpperCase())} />
+                <button className="btn sm" disabled={tCode.replace(/[^A-Z0-9]/gi, "").length < 6}>Enviar</button>
+              </form>
+              {tMsg && <p className="small" style={{ margin: 0 }} role="status">{tMsg}</p>}
+            </div>
+          )}
           <ChatKpis messages={detail.messages} ansSecs={detail.ansSecs} />
           <div>
             <h2 style={{ fontSize: 14, marginBottom: 6 }}>Respuestas filtro</h2>
@@ -210,6 +417,67 @@ export default function ChatsPage() {
           {isTest && <button className="btn ghost" onClick={removeTest}><Icon name="trash" size={16} />Borrar chat de prueba</button>}
         </aside>
       )}
+
+      {/* ── Ventanas de las acciones ── */}
+      {dialog?.type === "mute" && (
+        <Modal title={n === 1 ? `¿Silenciar a ${one?.name}?` : `¿Silenciar ${chatsN}?`} icon="bellOff" onClose={() => setDialog(null)}
+          actions={<><button className="btn ghost" onClick={() => setDialog(null)}>Cancelar</button><button className="btn primary" onClick={() => act("mute", dialog.value, n === 1 ? "Chat silenciado" : `${chatsN} silenciados`)}>Silenciar</button></>}>
+          <p className="muted" style={{ marginTop: 0 }}>No te avisará de los mensajes nuevos: el contador queda en gris y no suma en la pestaña.</p>
+          <div className="radios" role="radiogroup" aria-label="Tiempo">
+            {MUTE_OPTS.map(([k, l]) => <label key={k} className={`radio ${dialog.value === k ? "on" : ""}`}><input type="radio" name="mute" checked={dialog.value === k} onChange={() => setDialog({ ...dialog, value: k })} />{l}</label>)}
+          </div>
+        </Modal>
+      )}
+      {dialog?.type === "delete" && (
+        <Modal title={n === 1 ? `¿Eliminar el chat con ${one?.name}?` : `¿Eliminar ${chatsN}?`} icon="trash" onClose={() => setDialog(null)}
+          actions={<><button className="btn ghost" onClick={() => setDialog(null)}>Cancelar</button><button className="btn danger" onClick={() => act("delete", null, n === 1 ? "Chat eliminado" : `${chatsN} eliminados`)}>Eliminar</button></>}>
+          <p className="muted" style={{ margin: 0 }}>Los <b>chats de prueba</b> se borran del todo. Los de <b>WhatsApp</b> desaparecen solo de tu lista (el historial queda para la auditoría del área) y vuelven si el cliente escribe de nuevo.</p>
+        </Modal>
+      )}
+      {dialog?.type === "clear" && (
+        <Modal title={n === 1 ? `¿Vaciar el chat con ${one?.name}?` : `¿Vaciar ${chatsN}?`} icon="eraser" onClose={() => setDialog(null)}
+          actions={<><button className="btn ghost" onClick={() => setDialog(null)}>Cancelar</button><button className="btn danger" onClick={() => act("clear", null, n === 1 ? "Chat vaciado" : `${chatsN} vaciados`)}>Vaciar</button></>}>
+          <p className="muted" style={{ margin: 0 }}>Se quitan todos los mensajes de tu vista. En los <b>chats de prueba</b> la conversación vuelve a empezar desde cero; en los de <b>WhatsApp</b> el historial se conserva para la auditoría.</p>
+        </Modal>
+      )}
+      {dialog?.type === "block" && (
+        <Modal title={n === 1 ? `¿Bloquear a ${one?.name}?` : `¿Bloquear ${chatsN}?`} icon="block" onClose={() => setDialog(null)}
+          actions={<><button className="btn ghost" onClick={() => setDialog(null)}>Cancelar</button><button className="btn danger" onClick={() => act("block", null, n === 1 ? "Contacto bloqueado" : `${chatsN} bloqueados`)}>Bloquear</button></>}>
+          <p className="muted" style={{ margin: 0 }}>Flux deja de responderle y sus mensajes nuevos de WhatsApp no se reciben. Afecta a todo el equipo; puedes desbloquearlo cuando quieras.</p>
+        </Modal>
+      )}
+      {dialog?.type === "list" && (
+        <Modal title="Añadir a lista" icon="list" onClose={() => setDialog(null)}
+          actions={<>
+            {pickedChats.some((x) => x.list) && <button className="btn ghost" onClick={() => act("list", "", "Quitado de la lista")}>Quitar de la lista</button>}
+            <button className="btn primary" disabled={!(dialog.name.trim() || dialog.value)} onClick={() => { const l = dialog.name.trim() || dialog.value; act("list", l, `Añadido a «${l}»`); }}>Guardar</button>
+          </>}>
+          <p className="muted" style={{ marginTop: 0 }}>Agrupa chats en tus propias listas (por ejemplo «Clientes VIP» o «Por cotizar»). Aparecen como filtros arriba de los chats.</p>
+          {lists.length > 0 && (
+            <div className="radios" role="radiogroup" aria-label="Listas">
+              {lists.map((l) => <label key={l} className={`radio ${!dialog.name && dialog.value === l ? "on" : ""}`}><input type="radio" name="list" checked={!dialog.name && dialog.value === l} onChange={() => setDialog({ ...dialog, value: l, name: "" })} />{l}</label>)}
+            </div>
+          )}
+          <input className="input" style={{ marginTop: 10 }} maxLength={30} placeholder="Nueva lista…" aria-label="Nueva lista" value={dialog.name} onChange={(e) => setDialog({ ...dialog, name: e.target.value })} data-autofocus={lists.length ? undefined : ""} />
+        </Modal>
+      )}
+      {dialog?.type === "shortcut" && (
+        <Modal title="Acceso directo" icon="shortcut" onClose={() => setDialog(null)}
+          actions={<button className="btn primary" onClick={async () => { try { await navigator.clipboard.writeText(dialog.url); setToast("Enlace copiado"); } catch { setToast("No se pudo copiar"); } setDialog(null); clearPick(); }}><Icon name="copy" size={16} />Copiar enlace</button>}>
+          <p className="muted" style={{ marginTop: 0 }}>Abre el chat con <b>{dialog.name}</b> de un solo toque. Arrastra este botón a tu escritorio o a la barra de favoritos, o copia el enlace.</p>
+          <a className="shortcut-pill" href={dialog.url} draggable onClick={(e) => e.preventDefault()}><img src="/logo.svg" alt="" width={22} height={20} />{dialog.name} · Flux</a>
+        </Modal>
+      )}
+      {dialog?.type === "pro" && (
+        <Modal title="Fija hasta 3 chats" icon="crown" onClose={() => setDialog(null)}
+          actions={<><button className="btn ghost" disabled title="Los pagos aún no están habilitados">Flux Pro · Próximamente</button><button className="btn primary" onClick={() => setDialog(null)}>Entendido</button></>}>
+          <div className="pro">
+            <p style={{ marginTop: 0 }}>Tu plan incluye <b>{PIN_LIMIT} chats fijados</b> (tienes {dialog.pinned ?? PIN_LIMIT}). Para fijar más necesitarás <b className="pro-name">Flux Pro</b>, el plan de pago.</p>
+            <p className="notice" style={{ margin: 0 }}>Por ahora los pagos no están habilitados. Cuando lo estén, podrás activarlo desde aquí. Mientras tanto, desfija uno para fijar otro.</p>
+          </div>
+        </Modal>
+      )}
+      {toast && <div className="toast" role="status">{toast}</div>}
     </main>
   );
 }

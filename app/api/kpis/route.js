@@ -1,3 +1,4 @@
+import { fail, getViewer, scope } from "@/lib/access.js";
 import { all, getSetting, setSetting } from "@/lib/db.js";
 import { ANS_OPTIONS, boardKpis } from "@/lib/kpi.js";
 import { getAns } from "@/lib/kpi-settings.js";
@@ -9,6 +10,8 @@ const RANGES = { 1: 1, 7: 7, 30: 30, 90: 90 };
 
 /** Tablero de KPI. ?days=1|7|30|90 &scope=all|real|test &tz=<getTimezoneOffset del navegador> */
 export async function GET(req) {
+  let v; try { v = await getViewer(req); } catch (e) { return fail(e); }
+  const s = scope(v); // FluxLink: cada quien ve los KPI de los chats que puede ver (el líder, los de su área)
   const u = new URL(req.url);
   const days = RANGES[u.searchParams.get("days")] ?? 7;
   const scope = ["real", "test"].includes(u.searchParams.get("scope")) ? u.searchParams.get("scope") : "all";
@@ -19,7 +22,7 @@ export async function GET(req) {
   const from = midnight.getTime() + tz * 60_000 - (days - 1) * 86_400_000;
   const kinds = scope === "all" ? ["real", "test"] : [scope];
   const ph = kinds.map(() => "?").join(",");
-  const convs = await all(`SELECT id, name, kind, mode, status FROM conversations WHERE kind IN (${ph}) AND updated_at >= ?`, ...kinds, new Date(from - 86_400_000).toISOString().slice(0, 19).replace("T", " "));
+  const convs = await all(`SELECT id, name, kind, mode, status FROM conversations c WHERE c.kind IN (${ph}) AND c.updated_at >= ? AND ${s.sql}`, ...kinds, new Date(from - 86_400_000).toISOString().slice(0, 19).replace("T", " "), ...s.args);
   let msgs = [];
   if (convs.length) {
     const ids = convs.map((c) => c.id);
@@ -31,6 +34,7 @@ export async function GET(req) {
 
 /** Cambia la meta del ANS (segundos). */
 export async function POST(req) {
+  try { if (!(await getViewer(req)).admin) return Response.json({ error: "Solo el administrador cambia la meta del ANS." }, { status: 403 }); } catch (e) { return fail(e); }
   const b = await req.json().catch(() => ({}));
   const ans = Number(b.ans);
   if (!ANS_OPTIONS.includes(ans)) return Response.json({ error: "Meta no válida." }, { status: 400 });

@@ -1,9 +1,11 @@
+import { staffOnly } from "@/lib/access.js";
 import { all, one, run } from "@/lib/db.js";
 import { addLesson, createConv, getTraining, saveTraining } from "@/lib/flux.js";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req) {
+  const no = await staffOnly(req); if (no) return no;
   const convs = await all("SELECT c.id, c.name, c.company, c.status, c.created_at, (SELECT count(*) FROM messages m WHERE m.conv_id = c.id) AS n FROM conversations c WHERE kind = 'lab' ORDER BY id DESC LIMIT 20");
   const s = (await one(`SELECT sum(m.status = 'ok') AS ok, sum(m.status = 'corrected') AS corrected, sum(m.status = 'pending') AS pending
     FROM messages m JOIN conversations c ON c.id = m.conv_id WHERE c.kind = 'lab' AND m.role = 'flux'`)) ?? {};
@@ -19,6 +21,7 @@ export async function GET() {
  *                                                     (así Flux lo aprende también sin IA).
  */
 export async function POST(req) {
+  const no = await staffOnly(req); if (no) return no;
   const b = await req.json().catch(() => ({}));
   try {
     if (b.action === "start") return Response.json({ conv: await createConv({ kind: "lab", name: b.name || "Cliente de prueba", company: b.company }) });

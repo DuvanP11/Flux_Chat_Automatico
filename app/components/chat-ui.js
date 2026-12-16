@@ -154,6 +154,8 @@ export async function api(url, opts = {}) {
   const res = await fetch(url, { ...opts, headers: { ...(form ? {} : { "content-type": "application/json" }), ...(opts.headers ?? {}) }, body: opts.body ? (form ? opts.body : JSON.stringify(opts.body)) : undefined, cache: "no-store" });
   if (res.status === 401) { location.assign(`/login?next=${encodeURIComponent(location.pathname)}`); throw new Error("Sesión vencida."); }
   const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(j.error || `Error ${res.status}`);
+  // FluxLink: si el líder desconectó a esta persona, vuelve a la pantalla de conectarse.
+  if (res.status === 403 && j.revoked) { location.assign("/unirse?salio=1"); throw new Error(j.error); }
+  if (!res.ok) throw Object.assign(new Error(j.error || `Error ${res.status}`), { status: res.status, data: j });
   return j;
 }

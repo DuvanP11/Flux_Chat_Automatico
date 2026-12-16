@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { authEnabled, authMissing, COOKIE, validSession } from "./lib/session.js";
+import { agentFromCookie, AGENT_COOKIE, authEnabled, authMissing, COOKIE, validSession } from "./lib/session.js";
 
-// Rutas abiertas: la pantalla de ingreso, su API y el webhook de WhatsApp (ese lo protege la firma de Meta).
-const OPEN = ["/login", "/api/auth", "/api/whatsapp/webhook"];
+// Rutas abiertas: la pantalla de ingreso, su API, el webhook de WhatsApp (ese lo protege la firma de Meta)
+// y FluxLink: la página a la que lleva el QR de un área (el código temporal es la llave).
+const OPEN = ["/login", "/api/auth", "/api/whatsapp/webhook", "/unirse", "/api/unirse"];
 
 export async function middleware(req) {
   const { pathname, search } = req.nextUrl;
@@ -16,6 +17,8 @@ export async function middleware(req) {
     if (host !== req.headers.get("host")) return NextResponse.json({ error: "Origen no permitido." }, { status: 403 });
   }
   if (OPEN.some((p) => pathname === p || pathname.startsWith(p + "/"))) return NextResponse.next();
+  // Persona del equipo conectada con FluxLink: entra con su propia sesión (lo que puede ver lo decide lib/access.js).
+  if (await agentFromCookie(req.cookies.get(AGENT_COOKIE)?.value)) return NextResponse.next();
 
   if (authMissing()) {
     if (isApi) return NextResponse.json({ error: "Flux no tiene contraseña configurada (FLUX_PASSWORD)." }, { status: 503 });

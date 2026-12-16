@@ -1,5 +1,6 @@
 import { run } from "@/lib/db.js";
-import { addMessage, getConv, patchConv, respond } from "@/lib/flux.js";
+import { convFor, fail, getViewer } from "@/lib/access.js";
+import { addMessage, patchConv, respond } from "@/lib/flux.js";
 import { kindOf, MAX_BYTES, saveMedia } from "@/lib/media.js";
 import { sendLocation, sendMedia, sendText, waConfig } from "@/lib/whatsapp.js";
 
@@ -19,8 +20,9 @@ const bad = (error, status = 400) => Response.json({ error }, { status });
  */
 export async function POST(req, { params }) {
   const { id } = await params;
-  const c = await getConv(id);
-  if (!c) return bad("Chat no encontrado.", 404);
+  let v, c;
+  try { v = await getViewer(req); c = await convFor(v, id); } catch (e) { return fail(e); }
+  if (c.blocked) return bad("Este chat está bloqueado. Desbloquéalo para escribir.");
 
   const multipart = (req.headers.get("content-type") || "").startsWith("multipart/form-data");
   let b, file = null;
@@ -81,6 +83,8 @@ export async function POST(req, { params }) {
     }
   }
   const m = await addMessage(c.id, "human", text, "manual", waId, extra);
-  if (c.mode !== "human") await patchConv(c.id, { mode: "human" });
+  // Escribirle al cliente es tomar el chat: si nadie lo tenía, queda a nombre de quien respondió (FluxLink).
+  const take = !v.admin && c.agent_id == null ? { agent_id: v.id, team_id: c.team_id ?? v.team_id } : {};
+  if (c.mode !== "human" || take.agent_id) await patchConv(c.id, { mode: "human", ...take });
   return Response.json({ ok: true, message: m });
 }

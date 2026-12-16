@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { inboxTeam } from "@/lib/access.js";
 import { one, run } from "@/lib/db.js";
 import { addMessage, createConv, respond } from "@/lib/flux.js";
 import { kindOf, MAX_INBOUND_BYTES, saveMedia } from "@/lib/media.js";
@@ -32,7 +33,9 @@ export async function POST(req) {
     for (const m of msgs) {
       try {
         const phone = m.from.replace(/\D/g, "");
-        const c = (await one("SELECT * FROM conversations WHERE kind = 'real' AND phone = ?", phone)) ?? (await createConv({ kind: "real", name: m.name || `+${phone}`, phone }));
+        // Los chats nuevos llegan al área elegida en FluxLink (sin persona asignada: los toma quien primero responda).
+        const c = (await one("SELECT * FROM conversations WHERE kind = 'real' AND phone = ?", phone)) ?? (await createConv({ kind: "real", name: m.name || `+${phone}`, phone, teamId: await inboxTeam() }));
+        if (c.blocked) continue; // bloqueado: no se guarda ni se responde (como en WhatsApp)
         let extra = {};
         if (m.media) {
           // Audios, fotos, videos y documentos: se descargan de Meta y quedan guardados en el chat.
