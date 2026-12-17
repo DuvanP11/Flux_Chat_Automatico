@@ -12,6 +12,20 @@ const TEXT_FIELDS = [
   ["evitar", "Qué evitar", "Promesas, temas o palabras que Flux nunca debe usar.", 3],
 ];
 
+/** Lista editable de preguntas. */
+function QList({ items, max, label, onChange }) {
+  return (<>
+    {items.map((p, i) => (
+      <div key={i} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <span className="muted" style={{ width: 20 }}>{i + 1}.</span>
+        <input className="input" aria-label={`${label} ${i + 1}`} maxLength={200} value={p} onChange={(e) => onChange(items.map((x, j) => (j === i ? e.target.value : x)))} />
+        <button className="icon-btn" aria-label={`Quitar: ${label} ${i + 1}`} onClick={() => onChange(items.filter((_, j) => j !== i))}><Icon name="trash" size={18} /></button>
+      </div>
+    ))}
+    {items.length < max && <button className="btn" style={{ alignSelf: "flex-start" }} onClick={() => onChange([...items, ""])}><Icon name="plus" size={16} />Agregar</button>}
+  </>);
+}
+
 export default function Entrenador() {
   const [t, setT] = useState(null);
   const [lessons, setLessons] = useState([]);
@@ -42,7 +56,7 @@ export default function Entrenador() {
         </header>
 
         <div role="tablist" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-          {[["conocimiento", "Conocimiento"], ["guion", "Preguntas filtro"], ["faqs", "Preguntas frecuentes"], ["lecciones", "Lecciones"]].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={`chip ${tab === k ? "on" : ""}`} onClick={() => setTab(k)}>{l}</button>)}
+          {[["conocimiento", "Conocimiento"], ["guion", "Preguntas y cierre"], ["faqs", "Preguntas frecuentes"], ["lecciones", "Lecciones"]].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={`chip ${tab === k ? "on" : ""}`} onClick={() => setTab(k)}>{l}</button>)}
         </div>
         {msg?.ok && <p className="notice" role="status">{msg.ok}</p>}
         {msg?.error && <p className="notice bad" role="alert">{msg.error}</p>}
@@ -59,7 +73,7 @@ export default function Entrenador() {
 
         {tab === "guion" && (
           <section className="card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            <div><h2 style={{ fontSize: 17 }}>Preguntas filtro</h2><p className="small muted" style={{ margin: "4px 0 0" }}>Flux las hace una por una, en este orden, para entender al cliente. Cuando las responde todas (o pide hablar con alguien), Flux le dice que un asesor lo atenderá y te pasa el chat.</p></div>
+            <div><h2 style={{ fontSize: 17 }}>Preguntas filtro</h2><p className="small muted" style={{ margin: "4px 0 0" }}>Lo indispensable para entender al cliente. Flux las hace una por una y adapta la conversación a lo que le responden. Cuando ya entiende el caso, propone y cierra: no pasa el chat a una persona por haberlas completado.</p></div>
             {t.preguntas.map((p, i) => (
               <div key={i} style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <span className="muted" style={{ width: 20 }}>{i + 1}.</span>
@@ -68,6 +82,14 @@ export default function Entrenador() {
               </div>
             ))}
             {t.preguntas.length < 8 && <button className="btn" style={{ alignSelf: "flex-start" }} onClick={() => set("preguntas", [...t.preguntas, ""])}><Icon name="plus" size={16} />Agregar pregunta</button>}
+
+            <div style={{ borderTop: "1px solid var(--line)", paddingTop: 14 }}><h2 style={{ fontSize: 17 }}>Preguntas de sondeo</h2><p className="small muted" style={{ margin: "4px 0 0" }}>Lo que un buen asesor también averigua: volumen, herramientas, qué le duele, quién decide… Si el cliente ya quiere avanzar, Flux no lo frena con ellas.</p></div>
+            <QList items={t.sondeo ?? []} max={8} label="Pregunta de sondeo" onChange={(v) => set("sondeo", v)} />
+
+            <div style={{ borderTop: "1px solid var(--line)", paddingTop: 14 }}><h2 style={{ fontSize: 17 }}>Cierre</h2><p className="small muted" style={{ margin: "4px 0 0" }}>Qué propone Flux para cerrar. Cuando el cliente acepta y da los datos, la venta queda registrada y el chat pasa solo al área de Ventas.</p></div>
+            <div className="field"><label htmlFor="f-cierre">Flux propone…</label><span className="small muted">Empieza con un verbo, porque Flux pregunta «¿Le gustaría…?». Por ejemplo: agendar su diagnóstico, hacer su pedido, reservar su cita.</span><input id="f-cierre" className="input" maxLength={160} placeholder="dejar registrada su solicitud" value={t.cierre ?? ""} onChange={(e) => set("cierre", e.target.value)} /></div>
+            <div className="field"><span style={{ fontWeight: 500 }}>Datos que pide al cerrar</span></div>
+            <QList items={t.cierre_datos ?? []} max={5} label="Dato de cierre" onChange={(v) => set("cierre_datos", v)} />
           </section>
         )}
 

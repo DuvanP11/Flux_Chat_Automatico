@@ -87,7 +87,7 @@ export default function FluxLink() {
                 {d.teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               </select>
             </label>
-            {d.unassigned > 0 && <p className="small muted" style={{ margin: 0 }}>{d.unassigned} chat(s) sin área: solo tú los ves. Ábrelos y usa «Transferir chat» en la ficha para enviarlos a un área.</p>}
+            {d.unassigned > 0 && <p className="small muted" style={{ margin: 0 }}>{d.unassigned} chat(s) sin área: solo tú los ves. Ábrelos y usa «Transferir chat» en la ficha para enviarlos a un área. Los que Flux cierre o pase a una persona de ahora en adelante llegan solos al área que corresponde.</p>}
           </section>
         )}
 
@@ -107,6 +107,10 @@ export default function FluxLink() {
                   <span><b>{t.members.length}</b> personas</span><span><b>{t.chats}</b> chats</span><span><b>{t.queue}</b> en fila</span>
                   {d.inbox === t.id && <span className="tag flux">Recibe WhatsApp</span>}
                 </div>
+                {me.admin
+                  ? <label className="field"><span className="small muted">Qué atiende (Flux lo usa para transferir solo)</span>
+                      <textarea className="textarea" rows={2} maxLength={300} key={t.about ?? ""} defaultValue={t.about ?? ""} placeholder="Ej.: facturas, pagos, acuerdos de pago y paz y salvo" onBlur={(e) => { if (e.target.value.trim() !== (t.about ?? "")) post({ action: "about", id: t.id, about: e.target.value }); }} /></label>
+                  : t.about && <p className="small muted" style={{ margin: 0 }}>{t.about}</p>}
                 {canQr && <button className="btn primary" onClick={() => openQr(t)}><Icon name="qr" size={17} />Generar QR del área</button>}
                 {(me.admin || me.leader) && (
                   <ul className="fl-members">

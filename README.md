@@ -1,6 +1,6 @@
 # Flux · Chat automático de Fluxa
 
-Bandeja de chats al estilo WhatsApp donde **Flux**, el agente de Fluxa, atiende a cada cliente: saluda, responde las preguntas frecuentes, hace las preguntas filtro, mide el interés y pasa el chat a una persona cuando corresponde. Se instala como app (PWA) en Windows, Linux, macOS, Android, iPhone y iPad.
+Bandeja de chats al estilo WhatsApp donde **Flux**, el agente de Fluxa, atiende a cada cliente: saluda, responde las preguntas frecuentes, sondea como un asesor, propone, cierra la venta y la registra. Solo pasa el chat a una persona si el cliente lo pide o si necesita algo que Flux no puede responder, y lo deja solo en el área que corresponde. Se instala como app (PWA) en Windows, Linux, macOS, Android, iPhone y iPad.
 
 ## Módulos
 - **Chats**: lista con filtros, conversación y ficha del cliente (interés, etapa, respuestas filtro). «Tomar el chat» pausa a Flux; «Devolver a Flux» lo reactiva. Los *chats de prueba* permiten escribir como cliente.
@@ -10,8 +10,14 @@ Bandeja de chats al estilo WhatsApp donde **Flux**, el agente de Fluxa, atiende 
 
 ## Cómo responde Flux
 1. «No me escriban» → se despide y cierra (sin IA).
-2. Con IA configurada (y bajo el tope diario): razona con todo el entrenamiento; una barrera bloquea precios, cifras o enlaces inventados.
-3. Sin IA, o si falla: preguntas frecuentes + guion de preguntas filtro. No gasta tokens.
+2. Si hay una respuesta aprobada para lo que preguntan, la usa tal cual (sin IA).
+3. El sondeo y los datos de cierre los lleva con plantillas (sin IA). La IA queda para lo que la amerita: armar la propuesta, preguntas que no están aprobadas, objeciones nuevas y respuestas confusas; hasta 4 veces por chat y bajo el tope diario. Una barrera bloquea precios, cifras o enlaces inventados y que anuncie un asesor sin transferir.
+4. Sin IA, o si falla: sigue el mismo plan con su comprensión propia. No gasta tokens.
+5. Aprende de cada chat: guarda como plantilla las buenas frases de la IA y prefiere las que más cierran ventas; lo que responde un asesor queda en el Laboratorio para aprobarlo. Los datos (precios, plazos) nunca se agregan solos.
+
+**Cierre.** Cuando el cliente acepta y da los datos, la oportunidad queda «ganada», el chat se marca «Venta cerrada», queda en el área de Ventas y Flux lo sigue atendiendo.
+
+**Traspaso automático.** Pasa a una persona si el cliente la pide, si es un caso de otra área (factura, falla, reclamo…) o si Flux no puede responder. El área se elige por su nombre, por «Qué atiende» (FluxLink) y por el tema del chat. Se ajusta en Ajustes → Autonomía → `transferir_area`.
 
 ## Ejecutar en local
 Requisitos: Node.js 22.5 o superior (en local usa el SQLite que trae Node; no hay que instalar base de datos).

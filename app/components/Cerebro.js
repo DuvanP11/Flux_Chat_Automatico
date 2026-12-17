@@ -21,11 +21,11 @@ export function CerebroLab() {
   return (
     <section className="card" style={card}>
       <h2 style={{ fontSize: 16, margin: 0 }}>Mejoras para aprobar <span className="muted small">· {d.improvements.length}</span></h2>
-      <p className="small muted" style={{ margin: 0 }}>Preguntas reales que el conocimiento aprobado no respondía. Al aprobar, la respuesta queda como pregunta frecuente y Flux la usa sin IA. Nada se agrega solo.</p>
+      <p className="small muted" style={{ margin: 0 }}>Preguntas reales que el conocimiento aprobado no respondía. Al aprobar, la respuesta queda como pregunta frecuente y Flux la usa sin gastar IA. Los datos nunca se agregan solos.</p>
       {d.improvements.length === 0 && <p className="small muted" style={{ margin: 0 }}>No hay mejoras pendientes.</p>}
       {d.improvements.map((it) => (
         <div key={it.id} style={{ borderTop: "1px solid var(--line)", paddingTop: 10, display: "grid", gap: 6 }}>
-          <div style={{ fontSize: 14 }}><b>«{it.question}»</b> <span className="muted small">· {it.hits} {it.hits === 1 ? "vez" : "veces"} · {it.kind === "ia" ? "la respondió la IA" : "sin respuesta"}</span></div>
+          <div style={{ fontSize: 14 }}><b>«{it.question}»</b> <span className="muted small">· {it.hits} {it.hits === 1 ? "vez" : "veces"} · {it.kind === "asesor" ? "la respondió un asesor" : it.kind === "ia" ? "la respondió la IA" : "sin respuesta"}</span></div>
           <textarea className="input" rows={2} placeholder="Respuesta aprobada…" value={answers[it.id] ?? it.suggestion ?? ""} onChange={(e) => setAnswers({ ...answers, [it.id]: e.target.value })} />
           <div style={{ display: "flex", gap: 8 }}>
             <button className="btn sm primary" onClick={() => act({ action: "improve", id: it.id, decision: "aprobar", answer: answers[it.id] ?? it.suggestion })}>Aprobar</button>
@@ -43,6 +43,29 @@ export function CerebroLab() {
           </div>
         ))}
       </>}
+      <Err err={err} />
+    </section>
+  );
+}
+
+/** Laboratorio: plantillas que Flux va aprendiendo, con qué tanto cierran. */
+export function CerebroPlantillas() {
+  const { d, err, act } = useCerebro();
+  const [only, setOnly] = useState(true);
+  if (!d) return <Err err={err} />;
+  const learned = d.templates.filter((t) => t.source !== "fabrica"), list = only ? learned : d.templates;
+  return (
+    <section className="card" style={card}>
+      <h2 style={{ fontSize: 16, margin: 0 }}>Plantillas que Flux ha aprendido <span className="muted small">· {learned.length}</span></h2>
+      <p className="small muted" style={{ margin: 0 }}>Frases que Flux usa sin gastar IA. Las aprende de las conversaciones y prefiere las que más terminan en venta. Pausa las que no te gusten: no vuelven a aparecer solas.</p>
+      <label className="small" style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={!only} onChange={(e) => setOnly(!e.target.checked)} /> Mostrar también las de fábrica</label>
+      {list.length === 0 && <p className="small muted" style={{ margin: 0 }}>Todavía no hay: aparecen a medida que Flux conversa con IA.</p>}
+      {list.map((t) => (
+        <div key={t.id} style={{ borderTop: "1px solid var(--line)", paddingTop: 8, display: "flex", gap: 8, alignItems: "start" }}>
+          <div style={{ flex: 1, opacity: t.active ? 1 : 0.5 }}><span style={{ fontSize: 14 }}>{t.text}</span><div className="small muted">{t.label} · usada en {t.uses} {t.uses === 1 ? "chat" : "chats"} · {t.wins} {t.wins === 1 ? "venta" : "ventas"}</div></div>
+          <button className="btn sm ghost" onClick={() => act({ action: "tpl", id: t.id, active: !t.active })}>{t.active ? "Pausar" : "Activar"}</button>
+        </div>
+      ))}
       <Err err={err} />
     </section>
   );
@@ -120,6 +143,10 @@ export function CerebroAjustes() {
       {isAdmin && <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
         <span className="small muted">Tope diario de IA para esta empresa:</span>
         <input className="input" style={{ maxWidth: 110 }} type="number" min="0" defaultValue={d.settings.ai_cap ?? ""} placeholder={String(d.ai.cap)} onBlur={(e) => act({ action: "settings", ai_cap: e.target.value === "" ? null : Number(e.target.value) })} />
+      </div>}
+      {isAdmin && <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+        <span className="small muted">Respuestas con IA por chat (lo demás lo resuelve con plantillas):</span>
+        <input className="input" style={{ maxWidth: 110 }} type="number" min="0" max="50" defaultValue={a.ai_per_conv} onBlur={(e) => e.target.value !== "" && act({ action: "settings", autonomy: { ai_per_conv: Number(e.target.value) } })} />
       </div>}
       <h3 style={{ fontSize: 14, margin: "6px 0 0" }}>Autonomía por herramienta</h3>
       {Object.entries(d.tools).map(([k, desc]) => (

@@ -14,9 +14,10 @@ export function shortTime(s) {
   const now = new Date();
   return d.toDateString() === now.toDateString() ? d.toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("es-CO", { day: "2-digit", month: "short" });
 }
-export const STAGE = { saludo: "Saludo", filtro: "Preguntas filtro", presentacion: "Presentación", cierre: "Cierre" };
+export const STAGE = { saludo: "Saludo", filtro: "Sondeo", presentacion: "Propuesta", cierre: "Cierre" };
 export function tagOf(c) {
   if (c.status === "no_interesado") return ["No interesado", "no"];
+  if (c.status === "ganado" && c.mode !== "human") return ["Venta cerrada", "won"];
   if (c.status === "interesado") return ["Pasó a un asesor", "human"];
   if (c.mode === "human") return ["Atiende una persona", "human"];
   if (c.status === "nuevo") return ["Nuevo", "flux"];

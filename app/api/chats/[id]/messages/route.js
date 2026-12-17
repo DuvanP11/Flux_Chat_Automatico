@@ -1,6 +1,7 @@
 import { run } from "@/lib/db.js";
 import { convFor, fail, getViewer, withTenant } from "@/lib/access.js";
 import { addMessage, patchConv, respond } from "@/lib/flux.js";
+import { learnFromHuman } from "@/lib/brain/templates.js";
 import { endWait } from "@/lib/queue.js";
 import { kindOf, MAX_BYTES, saveMedia } from "@/lib/media.js";
 import { sendLocation, sendMedia, sendText, waConfig } from "@/lib/whatsapp.js";
@@ -84,6 +85,7 @@ async function postHandler(req, { params }) {
     }
   }
   const m = await addMessage(c.id, "human", text, "manual", waId, extra);
+  if (text) await learnFromHuman(c, text).catch((e) => console.warn("[aprender]", e.message)); // queda por aprobar en el Laboratorio
   await endWait(c); // una persona ya lo atiende: sale de la fila de espera
   // Escribirle al cliente es tomar el chat: si nadie lo tenía, queda a nombre de quien respondió (FluxLink).
   const take = !v.admin && c.agent_id == null ? { agent_id: v.id, team_id: c.team_id ?? v.team_id } : {};

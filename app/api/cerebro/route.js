@@ -2,6 +2,7 @@ import { fail, getViewer, staffOnly, withTenant } from "@/lib/access.js";
 import { aiStatus } from "@/lib/ai.js";
 import { all, getSetting, one, run, setSetting } from "@/lib/db.js";
 import { getTraining, saveTraining } from "@/lib/flux.js";
+import { LABELS, listTemplates } from "@/lib/brain/templates.js";
 import { embedConfig } from "@/lib/brain/knowledge.js";
 import { autonomy, decidePending, LEVELS, TOOLS } from "@/lib/brain/tools.js";
 import { COMPANY_COOKIE, companyId, DEFAULT_COMPANY } from "@/lib/tenant.js";
@@ -24,6 +25,7 @@ async function getHandler(req) {
   const companies = v.admin ? await all("SELECT id, name, wa_phone_id, active FROM companies ORDER BY id") : [];
   return Response.json({
     company: await one("SELECT id, name, wa_phone_id FROM companies WHERE id = ?", cid), companies,
+    templates: (await listTemplates()).map((x) => ({ ...x, label: LABELS[x.key] ?? x.key })),
     improvements, pending, knowledge, runs, opportunities,
     settings: { brain: (await getSetting("brain", true)) !== false, autonomy: await autonomy(), ai_cap: await getSetting("ai_cap", null) },
     tools: Object.fromEntries(Object.entries(TOOLS).map(([k, t]) => [k, t.desc])), levels: LEVELS, kinds: KINDS,
@@ -36,6 +38,7 @@ async function getHandler(req) {
  *  improve {id, decision: "aprobar"|"descartar", answer}   aprobar = la respuesta queda como pregunta frecuente
  *  tool {id, approve}                                       aprueba o rechaza una acción pendiente
  *  kb_add {kind, title, text} · kb_update {id, ...} · kb_delete {id}
+ *  tpl {id, active?} (activar o pausar)                      plantillas que Flux aprende
  *  settings {brain, autonomy, ai_cap}
  *  company_add {name} · company_update {id, name, wa_phone_id, active} · company_switch {id}
  */
@@ -64,6 +67,7 @@ async function postHandler(req) {
         else await run("UPDATE knowledge SET kind = ?, title = ?, text = ?, active = ? WHERE id = ? AND company_id = ?", kind, title, text, b.active === false ? 0 : 1, Number(b.id), cid);
         return Response.json({ ok: true });
       }
+      case "tpl": await run("UPDATE templates SET active = ? WHERE id = ? AND company_id = ?", b.active ? 1 : 0, Number(b.id), cid); return Response.json({ ok: true });
       case "kb_delete": await run("DELETE FROM knowledge WHERE id = ? AND company_id = ?", Number(b.id), cid); return Response.json({ ok: true });
     }
     if (!v.admin) return bad("Solo el administrador puede cambiar esto.", 403);
@@ -74,7 +78,7 @@ async function postHandler(req) {
           const cur = await autonomy(), a = b.autonomy, tools = { ...cur.tools };
           for (const [k, lv] of Object.entries(a.tools ?? {})) if (TOOLS[k] && LEVELS.includes(lv)) tools[k] = lv;
           const n = (x, d, max) => (Number.isInteger(Number(x)) && Number(x) >= 0 ? Math.min(max, Number(x)) : d);
-          await setSetting("autonomy", { ai_off: typeof a.ai_off === "boolean" ? a.ai_off : cur.ai_off, max_per_conv: n(a.max_per_conv, cur.max_per_conv, 100), max_per_day: n(a.max_per_day, cur.max_per_day, 100000), tools });
+          await setSetting("autonomy", { ai_off: typeof a.ai_off === "boolean" ? a.ai_off : cur.ai_off, ai_per_conv: n(a.ai_per_conv, cur.ai_per_conv, 50), max_per_conv: n(a.max_per_conv, cur.max_per_conv, 100), max_per_day: n(a.max_per_day, cur.max_per_day, 100000), tools });
         }
         if (b.ai_cap !== undefined) await setSetting("ai_cap", b.ai_cap === null || b.ai_cap === "" ? null : Math.max(0, Math.min(100000, Number(b.ai_cap) || 0)));
         return Response.json({ ok: true });

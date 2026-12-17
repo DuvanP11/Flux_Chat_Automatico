@@ -68,6 +68,7 @@ export default function KpisPage() {
             <Stat label="Sin responder ahora" value={t.waitingNow} hint={t.breachedNow ? `${t.breachedNow} fuera del ANS (${pctTxt(t.abandon)})` : "Ninguno fuera del ANS"} tone={t.breachedNow ? "bad" : ""} />
             <Stat label="Resuelto por Flux" value={pctTxt(t.fluxShare)} hint={`${t.flux.turns} respuestas de Flux · ${t.human.turns} de asesores`} />
             <Stat label="Pasaron a un asesor" value={pctTxt(t.handoffRate)} hint={`${t.handoffs} de ${t.chats} chats`} />
+            <Stat label="Ventas cerradas por Flux" value={t.won} hint={`${pctTxt(t.wonRate)} de ${t.chats} chats`} />
           </section>
 
           <div className="kcharts">

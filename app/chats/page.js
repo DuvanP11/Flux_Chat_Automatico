@@ -6,7 +6,7 @@ import Composer from "../components/Composer";
 import { Icon } from "../components/Icon";
 import Modal from "../components/Modal";
 
-const FILTERS = [["todos", "Todos"], ["noleidos", "No leídos"], ["favoritos", "Favoritos"], ["flux", "Flux"], ["humano", "Persona"]];
+const FILTERS = [["todos", "Todos"], ["noleidos", "No leídos"], ["favoritos", "Favoritos"], ["flux", "Flux"], ["humano", "Persona"], ["ventas", "Ventas cerradas"]];
 const PIN_LIMIT = 3;
 const MUTE_OPTS = [["8h", "8 horas"], ["1w", "1 semana"], ["always", "Siempre"]];
 const LONG_MS = 480; // mantener oprimido (dedo, lápiz o mouse) para seleccionar, como en WhatsApp
@@ -96,6 +96,7 @@ export default function ChatsPage() {
     if (q && !`${c.name} ${c.company ?? ""} ${c.phone ?? ""}`.toLowerCase().includes(q.toLowerCase())) return false;
     if (filter === "flux") return c.mode === "flux";
     if (filter === "humano") return c.mode === "human";
+    if (filter === "ventas") return c.status === "ganado";
     if (filter === "noleidos") return c.unread > 0;
     if (filter === "favoritos") return c.favorite;
     if (filter.startsWith("lista:")) return c.list === filter.slice(6);
@@ -410,7 +411,7 @@ export default function ChatsPage() {
           )}
           <ChatKpis messages={detail.messages} ansSecs={detail.ansSecs} />
           <div>
-            <h2 style={{ fontSize: 14, marginBottom: 6 }}>Respuestas filtro</h2>
+            <h2 style={{ fontSize: 14, marginBottom: 6 }}>Respuestas del cliente</h2>
             {c.answers.length === 0 ? <p className="small muted" style={{ margin: 0 }}>Flux las irá registrando mientras conversa.</p> :
               c.answers.map((a, i) => <div key={i} style={{ padding: "10px 0", borderBottom: "1px solid var(--line)" }}><div className="small muted">{a.q}</div><div style={{ fontSize: 13 }}>{a.a}</div></div>)}
           </div>
@@ -493,8 +494,10 @@ function BrainPanel({ brain }) {
     <div style={{ display: "grid", gap: 12 }}>
       {h && (
         <div className="card" style={{ padding: 12, borderLeft: "3px solid var(--accent, #3b82f6)" }}>
-          <h2 style={{ fontSize: 14, margin: "0 0 6px" }}>Ficha de traspaso</h2>
-          {row("Motivo", h.motivo)}
+          <h2 style={{ fontSize: 14, margin: "0 0 6px" }}>{h.gestion ? "Venta cerrada por Flux" : "Ficha de traspaso"}</h2>
+          {h.gestion ? row("Gestión", h.gestion) : row("Motivo", h.motivo)}
+          {h.area && row("Área", h.area)}
+          {(h.cierre ?? []).map((d) => row(d.q, d.a))}
           {h.pregunta_pendiente && row("Pendiente", h.pregunta_pendiente)}
           {h.necesidad && row("Necesidad", h.necesidad)}
           {row("Interés", `${h.interes ?? "?"}/100`)}

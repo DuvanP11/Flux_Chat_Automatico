@@ -35,6 +35,10 @@ async function postHandler(req) {
       const learned = [];
       if (reply && reply !== m.text) await run("UPDATE messages SET text = ?, original = coalesce(original, ?), status = 'corrected' WHERE id = ?", reply, m.text, m.id);
       else await run("UPDATE messages SET status = 'corrected' WHERE id = ?", m.id);
+      // Si ese mensaje salió de una plantilla y lo corrigieron, la plantilla deja de usarse.
+      const d = reply && reply !== m.text ? await one("SELECT data FROM decisions WHERE msg_id = ? AND company_id = ?", m.id, companyId()) : null;
+      const tpl = d && JSON.parse(d.data).plantilla;
+      if (tpl) { await run("UPDATE templates SET active = 0 WHERE id = ? AND company_id = ?", tpl, companyId()); learned.push("esa plantilla quedó en pausa"); }
       if (rule) { await addLesson(rule); learned.push("la regla quedó como lección"); }
       if (b.saveFaq && reply) {
         const prev = await one("SELECT text FROM messages WHERE conv_id = ? AND id < ? AND role = 'client' ORDER BY id DESC LIMIT 1", m.conv_id, m.id);

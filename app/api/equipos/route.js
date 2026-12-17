@@ -39,6 +39,7 @@ async function getHandler(req) {
 
 /**
  * { action: "create", names: [..] }                 crea áreas (administrador)
+ * { action: "about", id, about }                     qué atiende el área (con esto Flux decide a cuál transferir)
  * { action: "rename", id, name } | { action: "delete", id }
  * { action: "link", team_id, role, minutes }         QR temporal del área (administrador, o líder de esa área para agentes)
  * { action: "member", id, role?, team_id? }          cambia el rol o el área de una persona (administrador)
@@ -64,6 +65,11 @@ async function postHandler(req) {
       adminOnly(); const t = await team(b.id); const n = cleanName(b.name);
       if (!n) throw err("Escribe el nombre del área.");
       await run("UPDATE teams SET name = ? WHERE id = ?", n, t.id);
+      return Response.json({ ok: true });
+    }
+    if (b.action === "about") {
+      adminOnly(); const t = await team(b.id);
+      await run("UPDATE teams SET about = ? WHERE id = ?", String(b.about ?? "").trim().slice(0, 300) || null, t.id);
       return Response.json({ ok: true });
     }
     if (b.action === "delete") {
