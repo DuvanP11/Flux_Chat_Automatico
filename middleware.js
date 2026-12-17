@@ -3,7 +3,7 @@ import { agentFromCookie, AGENT_COOKIE, authEnabled, authMissing, COOKIE, validS
 
 // Rutas abiertas: la pantalla de ingreso, su API, el webhook de WhatsApp (ese lo protege la firma de Meta)
 // y FluxLink: la página a la que lleva el QR de un área (el código temporal es la llave).
-const OPEN = ["/login", "/api/auth", "/api/whatsapp/webhook", "/unirse", "/api/unirse"];
+const OPEN = ["/login", "/api/auth", "/api/whatsapp/webhook", "/api/cola", "/unirse", "/api/unirse"];
 
 export async function middleware(req) {
   const { pathname, search } = req.nextUrl;

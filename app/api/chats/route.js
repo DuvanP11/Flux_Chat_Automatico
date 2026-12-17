@@ -1,6 +1,6 @@
 import { fail, getViewer, scope, withTenant } from "@/lib/access.js";
 import { all } from "@/lib/db.js";
-import { createConv } from "@/lib/flux.js";
+import { createConv, tickQueue } from "@/lib/flux.js";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 async function getHandler(req) {
   try {
     const v = await getViewer(req);
+    await tickQueue(); // avisos de la fila de espera (como mucho cada 15 s)
     const s = scope(v);
     const rows = await all(`
       SELECT c.id, c.kind, c.name, c.company, c.phone, c.mode, c.status, c.stage, c.interest, c.unread, c.last_text, c.updated_at,

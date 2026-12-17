@@ -22,7 +22,7 @@ export function tagOf(c) {
   if (c.status === "nuevo") return ["Nuevo", "flux"];
   return ["Flux atendiendo", "flux"];
 }
-const SOURCE = { ia: "IA", faq: "pregunta frecuente", guion: "guion", sistema: "automático" };
+const SOURCE = { cola: "fila de espera", ia: "IA", faq: "pregunta frecuente", guion: "guion", sistema: "automático" };
 
 const metaOf = (m) => { if (m.meta && typeof m.meta === "object") return m.meta; try { return JSON.parse(m.meta || "{}") || {}; } catch { return {}; } };
 const fmtClock = (s) => { s = Math.max(0, Math.round(Number(s) || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };

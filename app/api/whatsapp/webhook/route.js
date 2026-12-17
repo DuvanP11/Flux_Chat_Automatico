@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { inboxTeam } from "@/lib/access.js";
 import { one, run } from "@/lib/db.js";
-import { addMessage, createConv, respond } from "@/lib/flux.js";
+import { addMessage, createConv, respond, tickAllQueues } from "@/lib/flux.js";
 import { kindOf, MAX_INBOUND_BYTES, saveMedia } from "@/lib/media.js";
 import { downloadMedia, parseInbound, parseStatuses, verifySignature } from "@/lib/whatsapp.js";
 import { companyId, DEFAULT_COMPANY, runAs } from "@/lib/tenant.js";
@@ -44,6 +44,7 @@ export async function POST(req) {
       if (!co) { console.warn("[whatsapp] mensaje a un número sin empresa, se ignora"); continue; }
       await runAs(co.id, () => inbound(m), co.wa);
     }
+    await tickAllQueues(); // de paso, avisos de la fila de espera
   });
   return Response.json({ ok: true });
 }

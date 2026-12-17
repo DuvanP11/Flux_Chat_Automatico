@@ -348,7 +348,7 @@ export default function ChatsPage() {
               <Avatar id={c.id} name={c.name} size={42} />
               <span className="conv-who-txt"><span className="ellipsis" style={{ fontWeight: 600, fontSize: 16 }}>{c.name}{c.restricted && <span className="who-lock" title="Restringido"><Icon name="lock" size={13} /></span>}</span><span className="small muted ellipsis">{[c.company, c.phone && `+${c.phone}`, isTest && "chat de prueba", c.team?.name].filter(Boolean).join(" · ")}<span className="conv-who-hint"> · toca para ver la ficha</span></span></span>
             </button>
-            {!c.blocked && <span className={`tag mode-tag ${c.mode === "human" ? "human" : "flux"}`} style={{ fontSize: 12, padding: "6px 12px" }}>{c.mode === "human" ? "Atiende una persona" : "Flux responde"}</span>}
+            {!c.blocked && <span className={`tag mode-tag ${c.mode === "human" ? "human" : "flux"}`} style={{ fontSize: 12, padding: "6px 12px" }}>{c.mode === "human" ? (c.wait_since ? `En fila · ${Math.max(0, Math.round((Date.now() - c.wait_since) / 60000))} min sin atender` : "Atiende una persona") : "Flux responde"}</span>}
             {!c.blocked && <button className="btn mode-btn" disabled={busy} onClick={() => setMode(c.mode === "human" ? "flux" : "human")}>{c.mode === "human" ? "Devolver a Flux" : "Tomar el chat"}</button>}
           </header>
           <div className="log" role="log" aria-live="polite">

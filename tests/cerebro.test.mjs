@@ -170,3 +170,30 @@ test("escenario: preguntas fuera de tema no se responden", async () => {
   assert.equal(understand("necesito 10-15 pares para el 20/01").intent === "fuera_tema", false);
   assert.equal(understand("¿trabajan a nivel nacional?").intent, "pregunta");
 });
+
+test("fila de espera: turno al pasar a un asesor, respuesta si escribe, avisos y fin al atender", async () => {
+  const q = await imp("lib/queue.js");
+  const c = await chat();
+  await say(c, "hola");
+  await say(c, "quiero hablar con un asesor");
+  let msgs = await runAs(1, () => flux.listMessages(c.id));
+  assert.match(msgs.at(-1).text, /fila de atención: turno/); assert.equal(msgs.at(-1).source, "cola");
+  let conv = await runAs(1, () => flux.getConv(c.id));
+  assert.ok(conv.wait_since); assert.equal(conv.wait_pings, 1);
+  // El cliente escribe enseguida: no se repite (máx. una vez cada 30 s)…
+  assert.equal(await say(c, "nadie me atendió"), null);
+  // …pero pasados 30 s sí le dice su turno.
+  await runAs(1, () => db.run("UPDATE conversations SET wait_last = wait_last - 31000 WHERE id = ?", c.id));
+  const r = await say(c, "¿hola? nadie me atiende");
+  assert.match(r.text, /Sigue en la fila/);
+  // Pasa un minuto sin que nadie lo tome: aviso automático.
+  await runAs(1, () => db.run("UPDATE conversations SET wait_last = wait_last - 61000, wait_since = wait_since - 120000 WHERE id = ?", c.id));
+  const say2 = (cc, t, src) => runAs(1, () => flux.addMessage(cc.id, "flux", t, src));
+  await runAs(1, () => q.queueTick(say2));
+  msgs = await runAs(1, () => flux.listMessages(c.id));
+  assert.match(msgs.at(-1).text, /fila|siguiente/i);
+  // Una persona escribe: termina la espera.
+  conv = await runAs(1, () => flux.getConv(c.id));
+  await runAs(1, () => q.endWait(conv));
+  assert.equal((await runAs(1, () => flux.getConv(c.id))).wait_since, null);
+});
