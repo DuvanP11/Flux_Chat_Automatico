@@ -1,5 +1,5 @@
 import { run } from "@/lib/db.js";
-import { convFor, fail, getViewer } from "@/lib/access.js";
+import { convFor, fail, getViewer, withTenant } from "@/lib/access.js";
 import { addMessage, patchConv, respond } from "@/lib/flux.js";
 import { kindOf, MAX_BYTES, saveMedia } from "@/lib/media.js";
 import { sendLocation, sendMedia, sendText, waConfig } from "@/lib/whatsapp.js";
@@ -18,7 +18,7 @@ const bad = (error, status = 400) => Response.json({ error }, { status });
  *  - multipart: as, file, caption?, duration?  audio, foto, video o documento
  * as = "client": (solo chats de prueba) escribes como el cliente y Flux responde. as = "human": escribe el asesor.
  */
-export async function POST(req, { params }) {
+async function postHandler(req, { params }) {
   const { id } = await params;
   let v, c;
   try { v = await getViewer(req); c = await convFor(v, id); } catch (e) { return fail(e); }
@@ -88,3 +88,5 @@ export async function POST(req, { params }) {
   if (c.mode !== "human" || take.agent_id) await patchConv(c.id, { mode: "human", ...take });
   return Response.json({ ok: true, message: m });
 }
+
+export const POST = withTenant(postHandler);

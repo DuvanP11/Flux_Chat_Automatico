@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../components/chat-ui";
 import { Icon } from "../components/Icon";
+import { CerebroKnowledge } from "../components/Cerebro";
 
 const TEXT_FIELDS = [
   ["empresa", "Quiénes somos", "Qué es la empresa, a qué se dedica, dónde atiende y cómo trabaja.", 5],
@@ -102,6 +103,8 @@ export default function Entrenador() {
             ))}
           </section>
         )}
+
+        <div style={{ margin: "16px 0" }}><CerebroKnowledge /></div>
 
         {tab !== "lecciones" && <div style={{ position: "sticky", bottom: 0, padding: "12px 0", background: "linear-gradient(transparent, var(--bg) 40%)" }}><button className="btn primary" onClick={save} disabled={saving}>{saving ? "Guardando…" : "Guardar cambios"}</button></div>}
       </div>

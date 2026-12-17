@@ -1,4 +1,4 @@
-import { convFor, getViewer } from "@/lib/access.js";
+import { convFor, getViewer, withTenant } from "@/lib/access.js";
 import { getMedia, inlineSafe } from "@/lib/media.js";
 import { embedOrigins } from "@/next.config.mjs";
 
@@ -9,12 +9,12 @@ export const dynamic = "force-dynamic";
  * Fotos, audios, videos y PDF se muestran en Flux; cualquier otro tipo se descarga y nunca se interpreta como página
  * (CSP sandbox + nosniff), así un archivo malicioso no puede ejecutar nada dentro de Flux.
  */
-export async function GET(req, { params }) {
+async function getHandler(req, { params }) {
   const { id } = await params;
   const f = await getMedia(id);
   if (!f) return new Response("No encontrado", { status: 404 });
   // FluxLink: solo quien puede ver el chat ve sus archivos (los del Laboratorio son del administrador).
-  try { const v = await getViewer(req); if (!v.admin) await convFor(v, f.conv_id); } catch { return new Response("No encontrado", { status: 404 }); }
+  try { const v = await getViewer(req); await convFor(v, f.conv_id); /* también el administrador: solo archivos de la empresa actual */ } catch { return new Response("No encontrado", { status: 404 }); }
   const inline = inlineSafe(f.mime) && new URL(req.url).searchParams.get("dl") !== "1";
   const name = (f.name || `archivo-${f.id}`).replace(/["\r\n]/g, "");
   const headers = {
@@ -30,3 +30,5 @@ export async function GET(req, { params }) {
   };
   return new Response(f.data, { headers });
 }
+
+export const GET = withTenant(getHandler);

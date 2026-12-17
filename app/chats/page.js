@@ -414,6 +414,7 @@ export default function ChatsPage() {
             {c.answers.length === 0 ? <p className="small muted" style={{ margin: 0 }}>Flux las irá registrando mientras conversa.</p> :
               c.answers.map((a, i) => <div key={i} style={{ padding: "10px 0", borderBottom: "1px solid var(--line)" }}><div className="small muted">{a.q}</div><div style={{ fontSize: 13 }}>{a.a}</div></div>)}
           </div>
+          <BrainPanel brain={detail.brain} />
           {isTest && <button className="btn ghost" onClick={removeTest}><Icon name="trash" size={16} />Borrar chat de prueba</button>}
         </aside>
       )}
@@ -479,5 +480,48 @@ export default function ChatsPage() {
       )}
       {toast && <div className="toast" role="status">{toast}</div>}
     </main>
+  );
+}
+
+/** Cerebro Flux en la ficha: qué recuerda, la ficha de traspaso y por qué respondió así. */
+function BrainPanel({ brain }) {
+  if (!brain) return null;
+  const { memory: m = {}, handoff: h, decisions = [] } = brain;
+  const slots = Object.entries(m.slots ?? {});
+  const row = (k, v) => <div key={k} style={{ display: "flex", gap: 8, fontSize: 13, padding: "3px 0" }}><span className="muted" style={{ minWidth: 92 }}>{k}</span><span>{String(v)}</span></div>;
+  return (
+    <div style={{ display: "grid", gap: 12 }}>
+      {h && (
+        <div className="card" style={{ padding: 12, borderLeft: "3px solid var(--accent, #3b82f6)" }}>
+          <h2 style={{ fontSize: 14, margin: "0 0 6px" }}>Ficha de traspaso</h2>
+          {row("Motivo", h.motivo)}
+          {h.pregunta_pendiente && row("Pendiente", h.pregunta_pendiente)}
+          {h.necesidad && row("Necesidad", h.necesidad)}
+          {row("Interés", `${h.interes ?? "?"}/100`)}
+          {h.resumen && <pre className="small" style={{ whiteSpace: "pre-wrap", margin: "6px 0 0", fontFamily: "inherit" }}>{h.resumen}</pre>}
+        </div>
+      )}
+      <div>
+        <h2 style={{ fontSize: 14, marginBottom: 6 }}>Lo que Flux recuerda</h2>
+        {!slots.length && !m.need && !(m.objections ?? []).length ? <p className="small muted" style={{ margin: 0 }}>Aún nada: lo irá anotando mientras conversa.</p> : <>
+          {slots.map(([k, v]) => row(k, v))}
+          {m.need && row("necesidad", m.need)}
+          {(m.objections ?? []).length > 0 && row("objeciones", m.objections.join(" · "))}
+        </>}
+      </div>
+      {decisions.length > 0 && (
+        <details>
+          <summary style={{ fontSize: 14, fontWeight: 600, cursor: "pointer" }}>Por qué respondió así</summary>
+          {decisions.slice(0, 8).map((d, i) => (
+            <div key={i} style={{ padding: "8px 0", borderBottom: "1px solid var(--line)", fontSize: 12 }}>
+              <div><b>{d.data.accion}</b> <span className="muted">· {d.engine === "ia" ? "IA" : d.engine === "faq" ? "respuesta aprobada" : "razonamiento propio"}</span></div>
+              <div className="muted">{(d.data.reasons ?? []).join(" · ")}</div>
+              {(d.data.fuentes ?? []).length > 0 && <div className="muted">Fuentes: {d.data.fuentes.map((x) => `${x.fuente} (${x.puntaje})`).join(", ")}</div>}
+              {d.data.interes && <div className="muted">Interés {d.data.interes.valor}: {d.data.interes.razones.join(", ") || "sin cambios"}</div>}
+            </div>
+          ))}
+        </details>
+      )}
+    </div>
   );
 }

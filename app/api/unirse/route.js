@@ -5,7 +5,7 @@ import { AGENT_COOKIE, AGENT_MAX_AGE, agentCookie, agentFromCookie, createAgentS
 export const dynamic = "force-dynamic";
 
 // FluxLink: a esta ruta llega quien leyó el QR temporal de un área. El código del QR es la llave (vence en minutos).
-const link = (t) => one("SELECT l.*, t.name AS team_name FROM team_links l JOIN teams t ON t.id = l.team_id WHERE l.token = ?", String(t ?? "").slice(0, 40));
+const link = (t) => one("SELECT l.*, t.name AS team_name, t.company_id FROM team_links l JOIN teams t ON t.id = l.team_id WHERE l.token = ?", String(t ?? "").slice(0, 40));
 const current = async (req) => {
   const id = await agentFromCookie(req.cookies.get(AGENT_COOKIE)?.value);
   return id ? one("SELECT a.id, a.name, a.code, a.role, t.name AS team_name FROM agents a LEFT JOIN teams t ON t.id = a.team_id WHERE a.id = ? AND a.active = 1", id) : null;
@@ -28,12 +28,15 @@ export async function POST(req) {
   let id;
   if (me) {
     id = me.id;
-    await run("UPDATE agents SET team_id = ?, role = ?, name = ? WHERE id = ?", l.team_id, l.role, name || me.name, id);
-    await run("UPDATE conversations SET team_id = ? WHERE agent_id = ?", l.team_id, id);
+    await run("UPDATE agents SET team_id = ?, role = ?, name = ?, company_id = ? WHERE id = ?", l.team_id, l.role, name || me.name, l.company_id, id);
+    // Sus chats lo acompañan si sigue en la misma empresa; si pasa a otra, vuelven a la fila de su área.
+    const prev = Number((await one("SELECT company_id FROM conversations WHERE agent_id = ? LIMIT 1", id))?.company_id ?? l.company_id);
+    if (prev === Number(l.company_id)) await run("UPDATE conversations SET team_id = ? WHERE agent_id = ?", l.team_id, id);
+    else { await run("UPDATE conversations SET agent_id = NULL WHERE agent_id = ?", id); await run("DELETE FROM shares WHERE owner_id = ? OR to_agent = ?", id, id); }
   } else {
     if (name.length < 2) return Response.json({ error: "Escribe tu nombre." }, { status: 400 });
     for (let i = 0; i < 5 && !id; i++) {
-      try { id = (await run("INSERT INTO agents (code, name, role, team_id) VALUES (?, ?, ?, ?)", newCode(), name, l.role, l.team_id)).lastInsertRowid; }
+      try { id = (await run("INSERT INTO agents (code, name, role, team_id, company_id) VALUES (?, ?, ?, ?, ?)", newCode(), name, l.role, l.team_id, l.company_id)).lastInsertRowid; }
       catch (e) { if (!/unique/i.test(String(e?.message))) throw e; } // ID repetido (muy raro): se intenta con otro
     }
   }

@@ -1,4 +1,4 @@
-import { fail, getViewer, scope } from "@/lib/access.js";
+import { fail, getViewer, scope, withTenant } from "@/lib/access.js";
 import { all } from "@/lib/db.js";
 import { createConv } from "@/lib/flux.js";
 
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
  * Bandeja: chats reales de WhatsApp y chats de prueba que esta persona puede ver (el laboratorio va aparte),
  * con sus preferencias (fijado, archivado, silenciado, favorito, lista). Los que eliminó vuelven si llega algo nuevo.
  */
-export async function GET(req) {
+async function getHandler(req) {
   try {
     const v = await getViewer(req);
     const s = scope(v);
@@ -38,7 +38,7 @@ export async function GET(req) {
 }
 
 /** Crea un chat de prueba: tú escribes como si fueras el cliente y Flux responde de verdad. Queda en tu área y a tu nombre. */
-export async function POST(req) {
+async function postHandler(req) {
   try {
     const v = await getViewer(req);
     const b = await req.json().catch(() => ({}));
@@ -46,3 +46,6 @@ export async function POST(req) {
     return Response.json({ chat: c });
   } catch (e) { return fail(e); }
 }
+
+export const GET = withTenant(getHandler);
+export const POST = withTenant(postHandler);

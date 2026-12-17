@@ -1,14 +1,15 @@
-import { staffOnly } from "@/lib/access.js";
+import { companyId } from "@/lib/tenant.js";
+import { staffOnly, withTenant } from "@/lib/access.js";
 import { all, one, run } from "@/lib/db.js";
 import { addLesson, createConv, getTraining, saveTraining } from "@/lib/flux.js";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(req) {
+async function getHandler(req) {
   const no = await staffOnly(req); if (no) return no;
-  const convs = await all("SELECT c.id, c.name, c.company, c.status, c.created_at, (SELECT count(*) FROM messages m WHERE m.conv_id = c.id) AS n FROM conversations c WHERE kind = 'lab' ORDER BY id DESC LIMIT 20");
+  const convs = await all("SELECT c.id, c.name, c.company, c.status, c.created_at, (SELECT count(*) FROM messages m WHERE m.conv_id = c.id) AS n FROM conversations c WHERE kind = 'lab' AND c.company_id = ? ORDER BY id DESC LIMIT 20", companyId());
   const s = (await one(`SELECT sum(m.status = 'ok') AS ok, sum(m.status = 'corrected') AS corrected, sum(m.status = 'pending') AS pending
-    FROM messages m JOIN conversations c ON c.id = m.conv_id WHERE c.kind = 'lab' AND m.role = 'flux'`)) ?? {};
+    FROM messages m JOIN conversations c ON c.id = m.conv_id WHERE c.kind = 'lab' AND m.role = 'flux' AND c.company_id = ?`, companyId())) ?? {};
   const ok = Number(s.ok ?? 0), corrected = Number(s.corrected ?? 0);
   return Response.json({ convs, stats: { ok, corrected, pending: Number(s.pending ?? 0), accuracy: ok + corrected ? Math.round((ok / (ok + corrected)) * 100) : null } });
 }
@@ -20,12 +21,12 @@ export async function GET(req) {
  *                                                     si se pide, guarda «lo que dijo el cliente → respuesta correcta» como pregunta frecuente
  *                                                     (así Flux lo aprende también sin IA).
  */
-export async function POST(req) {
+async function postHandler(req) {
   const no = await staffOnly(req); if (no) return no;
   const b = await req.json().catch(() => ({}));
   try {
     if (b.action === "start") return Response.json({ conv: await createConv({ kind: "lab", name: b.name || "Cliente de prueba", company: b.company }) });
-    const m = await one("SELECT m.*, c.kind FROM messages m JOIN conversations c ON c.id = m.conv_id WHERE m.id = ?", Number(b.msgId));
+    const m = await one("SELECT m.*, c.kind FROM messages m JOIN conversations c ON c.id = m.conv_id WHERE m.id = ? AND c.company_id = ?", Number(b.msgId), companyId());
     if (!m || m.kind !== "lab" || m.role !== "flux") return Response.json({ error: "Mensaje no encontrado." }, { status: 404 });
     if (b.action === "ok") { await run("UPDATE messages SET status = 'ok' WHERE id = ?", m.id); return Response.json({ ok: true }); }
     if (b.action === "correct") {
@@ -48,3 +49,6 @@ export async function POST(req) {
     return Response.json({ error: "Acción no válida." }, { status: 400 });
   } catch (e) { return Response.json({ error: e.message }, { status: 400 }); }
 }
+
+export const GET = withTenant(getHandler);
+export const POST = withTenant(postHandler);

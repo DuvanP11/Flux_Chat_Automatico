@@ -1,4 +1,5 @@
-import { fail, getViewer, isLeaderRole, ROLES } from "@/lib/access.js";
+import { companyId } from "@/lib/tenant.js";
+import { fail, getViewer, isLeaderRole, ROLES, withTenant } from "@/lib/access.js";
 import { all, getSetting, one, run, setSetting } from "@/lib/db.js";
 
 export const dynamic = "force-dynamic";
@@ -18,17 +19,17 @@ async function lanOrigins(req) {
 }
 
 /** FluxLink: áreas, sus personas y la fila de chats de cada una. El administrador ve todas; un líder, la suya. */
-export async function GET(req) {
+async function getHandler(req) {
   try {
     const v = await getViewer(req);
-    const teams = v.admin ? await all("SELECT * FROM teams ORDER BY name") : v.team_id ? await all("SELECT * FROM teams WHERE id = ?", v.team_id) : [];
+    const teams = v.admin ? await all("SELECT * FROM teams WHERE company_id = ? ORDER BY name", companyId()) : v.team_id ? await all("SELECT * FROM teams WHERE id = ? AND company_id = ?", v.team_id, companyId()) : [];
     const out = [];
     for (const t of teams) {
-      const members = v.admin || v.leader ? await all("SELECT id, code, name, role, created_at FROM agents WHERE team_id = ? AND active = 1 ORDER BY role = 'agente', name", t.id) : [];
-      const n = await one("SELECT count(*) AS chats, sum(agent_id IS NULL) AS queue FROM conversations WHERE team_id = ? AND kind IN ('real','test')", t.id);
+      const members = v.admin || v.leader ? await all("SELECT id, code, name, role, created_at FROM agents WHERE team_id = ? AND active = 1 AND company_id = ? ORDER BY role = 'agente', name", t.id, companyId()) : [];
+      const n = await one("SELECT count(*) AS chats, sum(agent_id IS NULL) AS queue FROM conversations WHERE team_id = ? AND kind IN ('real','test') AND company_id = ?", t.id, companyId());
       out.push({ ...t, members, chats: Number(n?.chats ?? 0), queue: Number(n?.queue ?? 0) });
     }
-    const unassigned = v.admin ? Number((await one("SELECT count(*) AS n FROM conversations WHERE team_id IS NULL AND kind IN ('real','test')"))?.n ?? 0) : 0;
+    const unassigned = v.admin ? Number((await one("SELECT count(*) AS n FROM conversations WHERE team_id IS NULL AND kind IN ('real','test') AND company_id = ?", companyId()))?.n ?? 0) : 0;
     return Response.json({
       me: { id: v.id, admin: v.admin, leader: v.leader, role: v.role, name: v.name, code: v.code, team_id: v.team_id, team_name: v.team_name },
       teams: out, roles: ROLES, inbox: Number(await getSetting("inbox_team", 0)) || null, unassigned, minutes: LINK_MINUTES, lan: await lanOrigins(req),
@@ -44,19 +45,19 @@ export async function GET(req) {
  * { action: "remove", id }                           desconecta a una persona (administrador, o su líder si es agente)
  * { action: "inbox", team_id }                       área a la que llegan los chats nuevos de WhatsApp (administrador)
  */
-export async function POST(req) {
+async function postHandler(req) {
   try {
     const v = await getViewer(req);
     const b = await req.json().catch(() => ({}));
     const adminOnly = () => { if (!v.admin) throw err("Solo el administrador puede hacer esto.", 403); };
-    const team = async (id) => { const t = await one("SELECT * FROM teams WHERE id = ?", Number(id)); if (!t) throw err("Área no encontrada.", 404); return t; };
+    const team = async (id) => { const t = await one("SELECT * FROM teams WHERE id = ? AND company_id = ?", Number(id), companyId()); if (!t) throw err("Área no encontrada.", 404); return t; };
 
     if (b.action === "create") {
       adminOnly();
       const names = (Array.isArray(b.names) ? b.names : [b.name]).map(cleanName).filter(Boolean).slice(0, 20);
       if (!names.length) throw err("Escribe el nombre del área.");
-      const have = new Set((await all("SELECT name FROM teams")).map((t) => t.name.toLowerCase()));
-      for (const n of names) if (!have.has(n.toLowerCase())) { await run("INSERT INTO teams (name) VALUES (?)", n); have.add(n.toLowerCase()); }
+      const have = new Set((await all("SELECT name FROM teams WHERE company_id = ?", companyId())).map((t) => t.name.toLowerCase()));
+      for (const n of names) if (!have.has(n.toLowerCase())) { await run("INSERT INTO teams (name, company_id) VALUES (?, ?)", n, companyId()); have.add(n.toLowerCase()); }
       return Response.json({ ok: true });
     }
     if (b.action === "rename") {
@@ -69,7 +70,7 @@ export async function POST(req) {
       adminOnly(); const t = await team(b.id);
       // Las personas y los chats del área quedan sin área (el administrador los sigue viendo y puede reasignarlos).
       await run("UPDATE agents SET team_id = NULL WHERE team_id = ?", t.id);
-      await run("UPDATE conversations SET team_id = NULL WHERE team_id = ?", t.id);
+      await run("UPDATE conversations SET team_id = NULL WHERE team_id = ? AND company_id = ?", t.id, companyId());
       await run("DELETE FROM team_links WHERE team_id = ?", t.id);
       await run("DELETE FROM shares WHERE to_team = ?", t.id);
       await run("DELETE FROM teams WHERE id = ?", t.id);
@@ -90,7 +91,7 @@ export async function POST(req) {
     }
     if (b.action === "member") {
       adminOnly();
-      const a = await one("SELECT * FROM agents WHERE id = ? AND active = 1", Number(b.id));
+      const a = await one("SELECT * FROM agents WHERE id = ? AND active = 1 AND company_id = ?", Number(b.id), companyId());
       if (!a) throw err("Persona no encontrada.", 404);
       if (b.role !== undefined) { if (!ROLES[b.role]) throw err("Rol no válido."); await run("UPDATE agents SET role = ? WHERE id = ?", b.role, a.id); }
       if (b.team_id !== undefined) {
@@ -101,7 +102,7 @@ export async function POST(req) {
       return Response.json({ ok: true });
     }
     if (b.action === "remove") {
-      const a = await one("SELECT * FROM agents WHERE id = ? AND active = 1", Number(b.id));
+      const a = await one("SELECT * FROM agents WHERE id = ? AND active = 1 AND company_id = ?", Number(b.id), companyId());
       if (!a) throw err("Persona no encontrada.", 404);
       if (!v.admin && !(v.leader && a.team_id === v.team_id && !isLeaderRole(a.role))) throw err("No puedes desconectar a esta persona.", 403);
       await run("UPDATE agents SET active = 0 WHERE id = ?", a.id);
@@ -119,3 +120,6 @@ export async function POST(req) {
     throw err("Acción no válida.");
   } catch (e) { return fail(e); }
 }
+
+export const GET = withTenant(getHandler);
+export const POST = withTenant(postHandler);

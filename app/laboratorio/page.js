@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, Bubble, shortTime } from "../components/chat-ui";
 import { Icon } from "../components/Icon";
+import { CerebroLab } from "../components/Cerebro";
 
 export default function Laboratorio() {
   const [convs, setConvs] = useState([]);
@@ -107,6 +108,7 @@ export default function Laboratorio() {
               </form>)}
           </section>
         </div>
+        <div style={{ marginTop: 16 }}><CerebroLab /></div>
       </div>
     </main>
   );

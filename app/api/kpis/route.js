@@ -1,4 +1,4 @@
-import { fail, getViewer, scope } from "@/lib/access.js";
+import { fail, getViewer, scope, withTenant } from "@/lib/access.js";
 import { all, getSetting, setSetting } from "@/lib/db.js";
 import { ANS_OPTIONS, boardKpis } from "@/lib/kpi.js";
 import { getAns } from "@/lib/kpi-settings.js";
@@ -9,7 +9,7 @@ const RANGES = { 1: 1, 7: 7, 30: 30, 90: 90 };
 
 
 /** Tablero de KPI. ?days=1|7|30|90 &scope=all|real|test &tz=<getTimezoneOffset del navegador> */
-export async function GET(req) {
+async function getHandler(req) {
   let v; try { v = await getViewer(req); } catch (e) { return fail(e); }
   const s = scope(v); // FluxLink: cada quien ve los KPI de los chats que puede ver (el líder, los de su área)
   const u = new URL(req.url);
@@ -33,7 +33,7 @@ export async function GET(req) {
 }
 
 /** Cambia la meta del ANS (segundos). */
-export async function POST(req) {
+async function postHandler(req) {
   try { if (!(await getViewer(req)).admin) return Response.json({ error: "Solo el administrador cambia la meta del ANS." }, { status: 403 }); } catch (e) { return fail(e); }
   const b = await req.json().catch(() => ({}));
   const ans = Number(b.ans);
@@ -41,3 +41,6 @@ export async function POST(req) {
   await setSetting("kpi", { ...(await getSetting("kpi", {})), ans });
   return Response.json({ ok: true, ans });
 }
+
+export const GET = withTenant(getHandler);
+export const POST = withTenant(postHandler);

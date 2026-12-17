@@ -1,4 +1,5 @@
-import { canManage, fail, getViewer, scope } from "@/lib/access.js";
+import { companyId } from "@/lib/tenant.js";
+import { canManage, fail, getViewer, scope, withTenant } from "@/lib/access.js";
 import { all, one, run } from "@/lib/db.js";
 import { deleteConv } from "@/lib/flux.js";
 import { deleteMediaOf } from "@/lib/media.js";
@@ -23,7 +24,7 @@ const lastMid = async (id) => Number((await one("SELECT max(id) AS m FROM messag
  *   list (value: nombre, o vacío para quitar) | read | unread | delete | clear | restrict | unrestrict | block | unblock
  * Fijar, archivar, silenciar, favoritos, listas, eliminar y vaciar son de cada persona; leído, restringir y bloquear son del chat.
  */
-export async function POST(req) {
+async function postHandler(req) {
   try {
     const v = await getViewer(req);
     const b = await req.json().catch(() => ({}));
@@ -36,7 +37,7 @@ export async function POST(req) {
 
     switch (b.action) {
       case "pin": {
-        const pinned = await all("SELECT conv_id FROM chat_prefs WHERE viewer = ? AND pinned_at IS NOT NULL", v.id);
+        const pinned = await all("SELECT p.conv_id FROM chat_prefs p JOIN conversations c ON c.id = p.conv_id WHERE p.viewer = ? AND p.pinned_at IS NOT NULL AND c.company_id = ?", v.id, companyId());
         const already = new Set(pinned.map((p) => p.conv_id));
         const adding = convs.filter((c) => !already.has(c.id));
         if (already.size + adding.length > PIN_LIMIT)
@@ -94,3 +95,5 @@ export async function POST(req) {
     return Response.json({ ok: true, n: convs.length });
   } catch (e) { return fail(e); }
 }
+
+export const POST = withTenant(postHandler);

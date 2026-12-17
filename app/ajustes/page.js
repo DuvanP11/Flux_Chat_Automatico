@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../components/chat-ui";
 import { Icon } from "../components/Icon";
+import { CerebroAjustes } from "../components/Cerebro";
 import QR from "../components/QR";
 
 const PALETTES = [
@@ -150,6 +151,7 @@ export default function Ajustes() {
             {admin && status?.login && <button className="btn" onClick={async () => { await fetch("/api/auth", { method: "DELETE" }); location.replace("/login"); }}>Cerrar sesión</button>}
           </div>
         </section>
+        {(admin || (sh?.me?.role && sh.me.role !== "agente")) && <CerebroAjustes />}
         <p className="small muted" style={{ display: "flex", gap: 6, alignItems: "center" }}><Icon name="check" size={14} />Flux · {status?.db === "turso" ? "en la nube" : "versión local"}</p>
       </div>
     </main>
