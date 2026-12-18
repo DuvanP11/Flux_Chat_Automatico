@@ -133,7 +133,8 @@ export function Tick({ status }) {
   );
 }
 
-export function Bubble({ m, children, onStopLive, sharing, tick }) {
+/** onPick: si se da, los botones de respuesta rápida de Flux se pueden tocar (en los chats de prueba, como el cliente). */
+export function Bubble({ m, children, onStopLive, sharing, tick, onPick }) {
   const out = m.role !== "client";
   const meta = metaOf(m), type = m.type || "text";
   return (
@@ -145,6 +146,11 @@ export function Bubble({ m, children, onStopLive, sharing, tick }) {
         {m.text && <div className={type !== "text" ? "caption" : undefined}>{m.text}</div>}
         <div className="time">{shortTime(m.created_at)}{out && tick && <Tick status={tick} />}</div>
       </div>
+      {Array.isArray(meta.buttons) && meta.buttons.length > 0 && (
+        <div className="quick-btns" role="group" aria-label="Opciones de respuesta">
+          {meta.buttons.map((b) => <button key={b} type="button" className="quick-btn" disabled={!onPick} onClick={() => onPick?.(b)} title={onPick ? "Responder como el cliente" : "El cliente lo ve como un botón en WhatsApp"}>{b}</button>)}
+        </div>
+      )}
       {children}
     </div>
   );

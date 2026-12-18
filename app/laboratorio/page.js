@@ -27,10 +27,11 @@ export default function Laboratorio() {
     const j = await api("/api/lab", { method: "POST", body: { action: "start", name, company } });
     await open(j.conv.id); loadList();
   }
-  async function send(e) {
-    e.preventDefault();
-    const t = text.trim(); if (!t || !cur) return;
-    setText(""); setBusy(true); setNote(null);
+  async function send(e, picked = null) {
+    e?.preventDefault();
+    const t = (picked ?? text).trim(); if (!t || !cur) return;
+    if (!picked) setText("");
+    setBusy(true); setNote(null);
     try { await api(`/api/chats/${cur.chat.id}/messages`, { method: "POST", body: { as: "client", text: t } }); }
     catch (x) { setNote({ error: x.message }); }
     await open(cur.chat.id); setBusy(false); loadList();
@@ -44,7 +45,8 @@ export default function Laboratorio() {
     } catch (x) { setNote({ error: x.message }); }
     open(cur.chat.id); loadList();
   }
-  const closed = cur && (cur.chat.status === "interesado" || cur.chat.status === "no_interesado");
+  // Mientras Flux espera la respuesta a la encuesta del cierre (👍 / 👎 o el asesor), el chat sigue abierto.
+  const closed = cur && (cur.chat.status === "interesado" || cur.chat.status === "no_interesado") && !["csat", "asesor"].includes(cur.chat.survey);
   const ai = status?.ai;
 
   return (
@@ -76,8 +78,8 @@ export default function Laboratorio() {
             <div style={{ padding: "16px 20px", borderBottom: "1px solid var(--line)" }}><h2 style={{ fontSize: 17 }}>2. Conversa y corrige</h2>{cur && <span className="small muted">{cur.chat.name}{cur.chat.company ? ` · ${cur.chat.company}` : ""}</span>}</div>
             <div className="log" role="log" style={{ background: "var(--bg)", minHeight: 360 }}>
               {!cur && <p className="muted" style={{ textAlign: "center", margin: "auto" }}>Empieza una conversación y escribe el primer mensaje como lo haría un cliente, por ejemplo: «Hola, quiero información».</p>}
-              {cur?.messages.map((m) => (
-                <Bubble key={m.id} m={m}>
+              {cur?.messages.map((m, i) => (
+                <Bubble key={m.id} m={m} onPick={!busy && i === cur.messages.length - 1 ? (b) => send(null, b) : undefined}>
                   {m.role === "flux" && (
                     <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap", alignItems: "center" }}>
                       {m.status === "ok" && <span className="tag flux"><Icon name="check" size={12} /> Está bien</span>}

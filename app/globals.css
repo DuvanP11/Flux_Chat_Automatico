@@ -570,3 +570,9 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
   .tr-row > .field { flex: 1 1 140px !important; }
 }
 @keyframes sheetUp { from { transform: translateY(100%); } }
+
+/* Botones de respuesta rápida de Flux (encuesta del cierre: 👍 / 👎, asesor sí / no). En WhatsApp son botones de verdad. */
+.quick-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 6px; max-width: min(560px, 80%); }
+.quick-btn { min-width: 64px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); color: var(--text); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; transition: border-color .15s, transform .15s; }
+.quick-btn:not(:disabled):hover { border-color: var(--acc); transform: translateY(-1px); }
+.quick-btn:disabled { cursor: default; opacity: .75; }

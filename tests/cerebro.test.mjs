@@ -340,3 +340,51 @@ test("aprende de los asesores: su respuesta queda lista para aprobar, sin datos 
   const r = await runAs(1, () => db.one("SELECT * FROM improvements WHERE conv_id = ? AND kind = 'asesor'", c.id));
   assert.match(r.question, /suelas/); assert.match(r.suggestion, /caucho/); assert.equal(r.status, "pendiente");
 });
+
+test("cierre: se despide con la encuesta 👍/👎, comparte la página y ofrece un asesor si no se resolvió", async () => {
+  const conv = (id) => runAs(1, () => flux.getConv(id));
+  const btns = (m) => JSON.parse(m.meta || "{}").buttons;
+  await runAs(1, () => flux.saveTraining({ ...TRAINING, sitio: "calzadopepito.com" }));
+  assert.equal((await runAs(1, () => flux.getTraining())).sitio, "https://calzadopepito.com");
+  const mk = () => runAs(1, () => flux.createConv({ kind: "test", name: "Cliente" }));
+
+  // 👍: agradece y deja la página web.
+  const a = await mk(); await say(a, "hola");
+  let m = await say(a, "no me interesa");
+  assert.match(m.text, /¿Logramos resolver su consulta\?$/);
+  assert.deepEqual(btns(m), ["👍", "👎"]);
+  assert.equal((await conv(a.id)).survey, "csat");
+  m = await say(a, "👍");
+  assert.match(m.text, /https:\/\/calzadopepito\.com/);
+  assert.equal((await conv(a.id)).survey, "si");
+
+  // 👎 → «¿asesor?» → sí: pasa el chat a una persona, con la página web.
+  const b = await mk(); await say(b, "hola"); await say(b, "no me interesa");
+  m = await say(b, "👎");
+  assert.match(m.text, /asesor humano\?$/);
+  assert.deepEqual(btns(m), ["Sí, por favor", "No, gracias"]);
+  m = await say(b, "Sí, por favor");
+  const cb = await conv(b.id);
+  assert.equal(cb.mode, "human"); assert.equal(cb.survey, "no");
+  assert.match(m.text, /calzadopepito\.com/);
+  assert.match(JSON.parse(cb.handoff).motivo, /no se resolvió/);
+
+  // 👎 → no: se despide con la página web y el chat no pasa a nadie.
+  const d = await mk(); await say(d, "hola"); await say(d, "no me interesa"); await say(d, "👎");
+  m = await say(d, "No, gracias");
+  assert.match(m.text, /calzadopepito\.com/);
+  assert.equal((await conv(d.id)).mode, "flux");
+
+  // Si en vez de contestar escribe otra cosa, la conversación sigue normal.
+  const e = await mk(); await say(e, "hola"); await say(e, "no me interesa");
+  m = await say(e, "¿cuánto cuestan las botas?");
+  assert.match(m.text, /180\.000/);
+  assert.equal((await conv(e.id)).survey, null);
+
+  // Al transferir también comparte la página web (sin encuesta: el chat sigue con una persona).
+  const f = await mk(); await say(f, "hola");
+  m = await say(f, "quiero hablar con un asesor");
+  assert.match(m.text, /calzadopepito\.com/);
+  assert.equal(btns(m), undefined);
+  await runAs(1, () => flux.saveTraining(TRAINING));
+});

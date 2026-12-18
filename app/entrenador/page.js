@@ -64,6 +64,7 @@ export default function Entrenador() {
         {tab === "conocimiento" && (
           <section className="card" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
             <div className="field"><label htmlFor="f-nombre">Nombre de la empresa</label><input id="f-nombre" className="input" value={t.nombre} onChange={(e) => set("nombre", e.target.value)} maxLength={80} /></div>
+            <div className="field"><label htmlFor="f-sitio">Página web</label><span className="small muted">Flux la comparte al despedirse y antes de pasar el chat a una persona. Déjala vacía si no quieres que la comparta.</span><input id="f-sitio" className="input" type="url" inputMode="url" placeholder="https://tu-empresa.com" value={t.sitio ?? ""} onChange={(e) => set("sitio", e.target.value)} maxLength={200} /></div>
             {TEXT_FIELDS.map(([k, label, help, rows]) => (
               <div className="field" key={k}><label htmlFor={`f-${k}`}>{label}</label><span className="small muted">{help}</span><textarea id={`f-${k}`} className="textarea" rows={rows} value={t[k]} onChange={(e) => set(k, e.target.value)} /></div>
             ))}

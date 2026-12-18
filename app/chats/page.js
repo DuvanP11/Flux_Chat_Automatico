@@ -354,7 +354,7 @@ export default function ChatsPage() {
           </header>
           <div className="log" role="log" aria-live="polite">
             {detail.messages.length === 0 && <p className="muted" style={{ alignSelf: "center", textAlign: "center", maxWidth: 380 }}>{isTest ? "Escribe abajo como si fueras el cliente. Flux le responderá como lo haría por WhatsApp." : "Aún no hay mensajes."}</p>}
-            {detail.messages.map((m) => <Bubble key={m.id} m={m} sharing={sharing.includes(m.id)} onStopLive={stopLive} tick={tickOf(m)} />)}
+            {detail.messages.map((m, i) => <Bubble key={m.id} m={m} sharing={sharing.includes(m.id)} onStopLive={stopLive} tick={tickOf(m)} onPick={isTest && !busy && i === detail.messages.length - 1 ? (b) => post({ as: "client", text: b }) : undefined} />)}
             {busy && writeAsClient && <span className="typing">Flux está escribiendo…</span>}
             <div ref={logEnd} />
           </div>
