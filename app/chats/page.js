@@ -6,10 +6,11 @@ import Composer from "../components/Composer";
 import { Icon } from "../components/Icon";
 import Modal from "../components/Modal";
 
-const FILTERS = [["todos", "Todos"], ["noleidos", "No leídos"], ["favoritos", "Favoritos"], ["flux", "Flux"], ["humano", "Persona"], ["ventas", "Ventas cerradas"]];
+// Carpetas de la bandeja (nombres propios de FluxChat).
+const FILTERS = [["todos", "Bandeja"], ["noleidos", "Sin atender"], ["favoritos", "Destacados"], ["flux", "Piloto Flux"], ["humano", "Asesoría"], ["ventas", "Cierres"]];
 const PIN_LIMIT = 3;
 const MUTE_OPTS = [["8h", "8 horas"], ["1w", "1 semana"], ["always", "Siempre"]];
-const LONG_MS = 480; // mantener oprimido (dedo, lápiz o mouse) para seleccionar, como en WhatsApp
+const LONG_MS = 480; // tocar sin soltar (dedo, lápiz o mouse) para seleccionar
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 function ToolBtn({ icon, tip, onClick, ...rest }) {
@@ -44,6 +45,12 @@ export default function ChatsPage() {
   const [toast, setToast] = useState("");
   const [teams, setTeams] = useState([]);
   const openInfoNext = useRef(false);
+  const searchRef = useRef(null);
+  useEffect(() => { // Ctrl+K (o ⌘K) lleva al buscador
+    const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); searchRef.current?.focus(); } };
+    document.addEventListener("keydown", k);
+    return () => document.removeEventListener("keydown", k);
+  }, []);
 
   const clearPick = useCallback(() => { setPicked([]); setMenu(false); }, []);
   useEffect(() => {
@@ -91,16 +98,20 @@ export default function ChatsPage() {
 
   const lists = [...new Set(chats.map((c) => c.list).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
   const archived = chats.filter((c) => c.archived);
-  const shown = chats.filter((c) => {
-    if (c.archived !== archivedView) return false;
-    if (q && !`${c.name} ${c.company ?? ""} ${c.phone ?? ""}`.toLowerCase().includes(q.toLowerCase())) return false;
-    if (filter === "flux") return c.mode === "flux";
-    if (filter === "humano") return c.mode === "human";
-    if (filter === "ventas") return c.status === "ganado";
-    if (filter === "noleidos") return c.unread > 0;
-    if (filter === "favoritos") return c.favorite;
-    if (filter.startsWith("lista:")) return c.list === filter.slice(6);
+  const inFolder = (c, k) => {
+    if (k === "flux") return c.mode === "flux";
+    if (k === "humano") return c.mode === "human";
+    if (k === "ventas") return c.status === "ganado";
+    if (k === "noleidos") return c.unread > 0;
+    if (k === "favoritos") return c.favorite;
+    if (k.startsWith("lista:")) return c.list === k.slice(6);
     return true;
+  };
+  const inView = chats.filter((c) => c.archived === archivedView);
+  const countOf = (k) => inView.filter((c) => inFolder(c, k)).length; // contador de cada carpeta
+  const shown = inView.filter((c) => {
+    if (q && !`${c.name} ${c.company ?? ""} ${c.phone ?? ""}`.toLowerCase().includes(q.toLowerCase())) return false;
+    return inFolder(c, filter);
   }).sort((a, b) => (b.pinned_at ? 1 : 0) - (a.pinned_at ? 1 : 0) || (a.pinned_at && b.pinned_at ? b.pinned_at.localeCompare(a.pinned_at) : 0));
   useEffect(() => { if (filter.startsWith("lista:") && !lists.includes(filter.slice(6))) setFilter("todos"); }, [filter, lists.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -144,11 +155,11 @@ export default function ChatsPage() {
   }
   const n = picked.length, chatsN = plural(n, "chat", "chats");
   function pinToggle() {
-    if (all("pinned_at")) return act("unpin", null, n === 1 ? "Chat desfijado" : `${chatsN} desfijados`);
+    if (all("pinned_at")) return act("unpin", null, n === 1 ? "Chat desanclado" : `${chatsN} desanclados`);
     const already = chats.filter((c) => c.pinned_at).length;
     const adding = pickedChats.filter((c) => !c.pinned_at).length;
     if (already + adding > PIN_LIMIT) return setDialog({ type: "pro", pinned: already });
-    act("pin", null, n === 1 ? "Chat fijado" : `${chatsN} fijados`);
+    act("pin", null, n === 1 ? "Chat anclado" : `${chatsN} anclados`);
   }
   async function shortcut() {
     setMenu(false);
@@ -250,15 +261,15 @@ export default function ChatsPage() {
             <button type="button" className="icon-btn" onClick={clearPick} aria-label="Cancelar selección"><Icon name="back" /></button>
             <b className="sel-n" aria-live="polite">{n}</b>
             <span style={{ flex: 1 }} />
-            <ToolBtn icon={all("pinned_at") ? "thumbOff" : "thumb"} tip={all("pinned_at") ? "Desfijar" : "Fijar"} onClick={pinToggle} />
-            <ToolBtn icon="trash" tip="Eliminar" onClick={() => { setMenu(false); setDialog({ type: "delete" }); }} />
-            <ToolBtn icon={all("muted") ? "bell" : "bellOff"} tip={all("muted") ? "Activar notificaciones" : "Silenciar"} onClick={() => { setMenu(false); if (all("muted")) act("unmute", null, "Notificaciones activadas"); else setDialog({ type: "mute", value: "8h" }); }} />
-            <ToolBtn icon={archivedView ? "unarchive" : "archive"} tip={archivedView ? "Desarchivar" : "Archivar"} onClick={() => act(archivedView ? "unarchive" : "archive", null, archivedView ? (n === 1 ? "Chat desarchivado" : `${chatsN} desarchivados`) : (n === 1 ? "Chat archivado" : `${chatsN} archivados`))} />
+            <ToolBtn icon={all("pinned_at") ? "thumbOff" : "thumb"} tip={all("pinned_at") ? "Desanclar" : "Anclar arriba"} onClick={pinToggle} />
+            <ToolBtn icon="trash" tip="Descartar" onClick={() => { setMenu(false); setDialog({ type: "delete" }); }} />
+            <ToolBtn icon={all("muted") ? "bell" : "bellOff"} tip={all("muted") ? "Reanudar avisos" : "Pausar avisos"} onClick={() => { setMenu(false); if (all("muted")) act("unmute", null, "Avisos reanudados"); else setDialog({ type: "mute", value: "8h" }); }} />
+            <ToolBtn icon={archivedView ? "unarchive" : "archive"} tip={archivedView ? "Devolver a la bandeja" : "Apartar"} onClick={() => act(archivedView ? "unarchive" : "archive", null, archivedView ? (n === 1 ? "Chat devuelto a la bandeja" : `${chatsN} devueltos a la bandeja`) : (n === 1 ? "Chat apartado" : `${chatsN} apartados`))} />
             <div className="sm-wrap">
-              <ToolBtn icon="dots" tip="Más opciones" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-haspopup="menu" />
+              <ToolBtn icon="dots" tip="Más acciones" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-haspopup="menu" />
               {menu && (<>
                 <div className="sm-back" onPointerDown={() => setMenu(false)} />
-                <div className="sel-menu" role="menu" aria-label="Más opciones">
+                <div className="sel-menu" role="menu" aria-label="Más acciones">
                   {one && <MenuItem icon="shortcut" label="Crear acceso directo" onClick={shortcut} />}
                   {one && <MenuItem icon="user" label="Ver contacto" onClick={viewContact} />}
                   {pickedChats.some((x) => x.unread > 0)
@@ -266,7 +277,7 @@ export default function ChatsPage() {
                     : <MenuItem icon="unreadDot" label="Marcar como no leído" onClick={() => act("unread", null, "Marcado como no leído")} />}
                   <MenuItem icon="selectAll" label="Seleccionar todos" onClick={() => { setPicked(shown.map((x) => x.id)); setMenu(false); }} />
                   <MenuItem icon="shield" label={all("restricted") ? "Quitar restricción" : "Restringir chat"} hint={all("restricted") ? null : "Solo tú y tus líderes"} onClick={() => act(all("restricted") ? "unrestrict" : "restrict", null, all("restricted") ? "Restricción quitada" : "Chat restringido: no se comparte")} />
-                  <MenuItem icon={all("favorite") ? "starFill" : "star"} label={all("favorite") ? "Quitar de Favoritos" : "Añadir a Favoritos"} onClick={() => act(all("favorite") ? "unfavorite" : "favorite", null, all("favorite") ? "Quitado de Favoritos" : "Añadido a Favoritos")} />
+                  <MenuItem icon={all("favorite") ? "starFill" : "star"} label={all("favorite") ? "Quitar de Destacados" : "Destacar"} onClick={() => act(all("favorite") ? "unfavorite" : "favorite", null, all("favorite") ? "Quitado de Destacados" : "Añadido a Destacados")} />
                   <MenuItem icon="list" label="Añadir a lista" onClick={() => { setMenu(false); setDialog({ type: "list", value: one?.list || lists[0] || "", name: "" }); }} />
                   <MenuItem icon="eraser" label="Vaciar chat" onClick={() => { setMenu(false); setDialog({ type: "clear" }); }} />
                   <MenuItem icon="block" danger={!all("blocked")} label={all("blocked") ? "Desbloquear" : "Bloquear"} onClick={() => { setMenu(false); if (all("blocked")) act("unblock", null, "Desbloqueado"); else setDialog({ type: "block" }); }} />
@@ -278,9 +289,12 @@ export default function ChatsPage() {
           <div className="list-head">
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
               {archivedView
-                ? <div style={{ display: "flex", alignItems: "center", gap: 4, marginLeft: -10 }}><button type="button" className="icon-btn" onClick={() => setArchivedView(false)} aria-label="Volver a los chats"><Icon name="back" /></button><h1 style={{ fontSize: 22 }}>Archivados</h1></div>
-                : <h1 style={{ fontSize: 22 }}>Chats</h1>}
-              {!archivedView && <button className="btn sm" onClick={() => setCreating(!creating)} aria-expanded={creating}><Icon name="plus" size={16} />Chat de prueba</button>}
+                ? <div style={{ display: "flex", alignItems: "center", gap: 4, marginLeft: -10 }}><button type="button" className="icon-btn" onClick={() => setArchivedView(false)} aria-label="Volver a la bandeja"><Icon name="back" /></button><h1 className="brand-title">Apartados</h1></div>
+                : <div className="brand-head">
+                    <h1 className="brand-title">Flux<span className="brand-grad">Chat</span></h1>
+                    <span className="brand-live"><span className="live-dot" aria-hidden="true" />Flux · En línea</span>
+                  </div>}
+              {!archivedView && <button className="btn sm grad-btn" onClick={() => setCreating(!creating)} aria-expanded={creating}><Icon name="plus" size={16} />Chat de prueba</button>}
             </div>
             {creating && !archivedView && (
               <form onSubmit={createTest} className="card" style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
@@ -290,22 +304,22 @@ export default function ChatsPage() {
                 <button className="btn primary">Crear chat</button>
               </form>
             )}
-            <label className="search"><Icon name="search" size={18} /><input aria-label="Buscar chat" placeholder="Buscar por nombre o empresa" value={q} onChange={(e) => setQ(e.target.value)} /></label>
-            <div className="chips">
-              {FILTERS.map(([k, l]) => <button key={k} className={`chip ${filter === k ? "on" : ""}`} onClick={() => setFilter(k)}>{l}</button>)}
-              {lists.map((l) => <button key={l} className={`chip ${filter === "lista:" + l ? "on" : ""}`} onClick={() => setFilter("lista:" + l)}><Icon name="list" size={13} />{l}</button>)}
-            </div>
+            <label className="search"><Icon name="search" size={18} /><input ref={searchRef} aria-label="Buscar chat" placeholder="Buscar contacto o empresa" value={q} onChange={(e) => setQ(e.target.value)} /><kbd className="kbd" aria-hidden="true">Ctrl+K</kbd></label>
+            <nav className="folders" aria-label="Carpetas de la bandeja">
+              {FILTERS.map(([k, l]) => <button key={k} type="button" className={`folder f-${k} ${filter === k ? "on" : ""}`} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}<span className="f-n">{countOf(k)}</span></button>)}
+              {lists.map((l) => <button key={l} type="button" className={`folder ${filter === "lista:" + l ? "on" : ""}`} aria-pressed={filter === "lista:" + l} onClick={() => setFilter("lista:" + l)}><Icon name="list" size={13} />{l}<span className="f-n">{countOf("lista:" + l)}</span></button>)}
+            </nav>
           </div>
         )}
-        <div className="rows">
+        <div className="rows cards">
           {!archivedView && archived.length > 0 && !q && (
             <button type="button" className="row arch-row" onClick={() => { setArchivedView(true); clearPick(); }}>
               <span className="arch-ico"><Icon name="archive" size={20} /></span>
-              <span style={{ flex: 1, fontWeight: 600 }}>Archivados</span>
+              <span style={{ flex: 1, fontWeight: 600 }}>Apartados</span>
               <span className="small arch-n">{archived.filter((x) => x.unread > 0).length || archived.length}</span>
             </button>
           )}
-          {shown.length === 0 && <p className="muted" style={{ padding: "8px 18px" }}>{archivedView ? "No hay chats archivados." : chats.length ? "Ningún chat coincide." : "Aún no hay chats. Cuando un cliente escriba por WhatsApp aparecerá aquí. Mientras tanto, crea un chat de prueba."}</p>}
+          {shown.length === 0 && <p className="muted" style={{ padding: "8px 18px" }}>{archivedView ? "No hay chats apartados." : chats.length ? "Ningún chat coincide." : "Aún no hay chats. Cuando un cliente escriba por WhatsApp aparecerá aquí. Mientras tanto, crea un chat de prueba."}</p>}
           {shown.map((x) => {
             const [tl, tc] = tagOf(x); const on = x.id === sel; const isPicked = picked.includes(x.id);
             const area = (me?.admin || me?.leader || !x.mine) && (x.team_name || (me?.admin ? "Sin área" : null));
@@ -315,12 +329,12 @@ export default function ChatsPage() {
                 onPointerDown={(e) => pressStart(e, x.id)} onPointerMove={pressMove} onPointerUp={pressEnd} onPointerLeave={pressEnd} onPointerCancel={pressEnd}>
                 <span className="av-wrap"><Avatar id={x.id} name={x.name} />{isPicked && <span className="av-check" aria-hidden="true"><Icon name="check" size={13} /></span>}</span>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span className="ellipsis" style={{ fontWeight: 600 }}>{x.name}</span><span className={`small ${x.unread > 0 && !x.muted ? "acc-time" : "muted"}`} style={{ flexShrink: 0 }}>{shortTime(x.updated_at)}</span></div>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span className="ellipsis row-name">{x.name}</span><span className={`small ${x.unread > 0 && !x.muted ? "acc-time" : "muted"}`} style={{ flexShrink: 0 }}>{shortTime(x.updated_at)}</span></div>
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                     <span className="ellipsis muted" style={{ fontSize: 13, flex: 1 }}>{x.blocked ? "Bloqueado" : x.last_text || "Sin mensajes"}</span>
                     <span className="row-ico">
-                      {x.muted && <span title="Silenciado"><Icon name="bellOff" size={15} /></span>}
-                      {x.pinned_at && <span title="Fijado"><Icon name="thumb" size={15} /></span>}
+                      {x.muted && <span title="Avisos en pausa"><Icon name="bellOff" size={15} /></span>}
+                      {x.pinned_at && <span title="Anclado"><Icon name="thumb" size={15} /></span>}
                       {x.unread > 0 && !on && <span className={`badge ${x.muted ? "mute" : ""}`}>{x.unread}</span>}
                     </span>
                   </div>
@@ -329,7 +343,7 @@ export default function ChatsPage() {
                     {x.kind === "test" && <span className="tag">Prueba</span>}
                     {area && <span className="tag area"><Icon name="users" size={11} />{area}</span>}
                     {!x.mine && x.agent_name && (me?.admin || me?.leader || x.agent_id) && <span className="tag">{x.agent_name}</span>}
-                    {x.favorite && <span className="tag fav" title="Favorito"><Icon name="starFill" size={11} /></span>}
+                    {x.favorite && <span className="tag fav" title="Destacado"><Icon name="starFill" size={11} /></span>}
                     {x.restricted && <span className="tag" title="Restringido: no se comparte"><Icon name="lock" size={11} /></span>}
                     {x.list && <span className="tag"><Icon name="list" size={11} />{x.list}</span>}
                     {x.blocked && <span className="tag no">Bloqueado</span>}
@@ -338,11 +352,11 @@ export default function ChatsPage() {
               </button>);
           })}
         </div>
-        {!selecting && shown.length > 0 && <p className="list-hint small muted">Mantén oprimido un chat (o clic derecho) para fijarlo, archivarlo, silenciarlo y más.</p>}
+        {!selecting && shown.length > 0 && <p className="list-hint small muted"><span>Toca sin soltar una conversación (o clic derecho) para anclarla, apartarla o pausar sus avisos.</span></p>}
       </section>
 
       <section className="conv" aria-label="Conversación">
-        {!c ? <div className="empty"><img src="/logo.svg" alt="" width={64} height={60} /><h2 style={{ color: "var(--text)" }}>Flux atiende tus chats</h2><p style={{ maxWidth: 420, margin: 0 }}>Elige un chat de la lista. Flux responde solo a cada cliente; puedes tomar cualquier chat cuando quieras y devolvérselo después.</p></div> : (<>
+        {!c ? <Welcome /> : (<>
           <header className="conv-head">
             <button className="icon-btn only-mobile" onClick={() => { setSel(null); setDetail(null); }} aria-label="Volver a los chats"><Icon name="back" /></button>
             <button type="button" className="conv-who" onClick={() => setInfoOpen(true)} aria-label={`Ver la ficha y los tiempos de ${c.name}`} title="Ver ficha del cliente">
@@ -422,8 +436,8 @@ export default function ChatsPage() {
 
       {/* ── Ventanas de las acciones ── */}
       {dialog?.type === "mute" && (
-        <Modal title={n === 1 ? `¿Silenciar a ${one?.name}?` : `¿Silenciar ${chatsN}?`} icon="bellOff" onClose={() => setDialog(null)}
-          actions={<><button className="btn ghost" onClick={() => setDialog(null)}>Cancelar</button><button className="btn primary" onClick={() => act("mute", dialog.value, n === 1 ? "Chat silenciado" : `${chatsN} silenciados`)}>Silenciar</button></>}>
+        <Modal title={n === 1 ? `¿Pausar los avisos de ${one?.name}?` : `¿Pausar los avisos de ${chatsN}?`} icon="bellOff" onClose={() => setDialog(null)}
+          actions={<><button className="btn ghost" onClick={() => setDialog(null)}>Cancelar</button><button className="btn primary" onClick={() => act("mute", dialog.value, n === 1 ? "Avisos en pausa" : `Avisos en pausa en ${chatsN}`)}>Pausar avisos</button></>}>
           <p className="muted" style={{ marginTop: 0 }}>No te avisará de los mensajes nuevos: el contador queda en gris y no suma en la pestaña.</p>
           <div className="radios" role="radiogroup" aria-label="Tiempo">
             {MUTE_OPTS.map(([k, l]) => <label key={k} className={`radio ${dialog.value === k ? "on" : ""}`}><input type="radio" name="mute" checked={dialog.value === k} onChange={() => setDialog({ ...dialog, value: k })} />{l}</label>)}
@@ -431,8 +445,8 @@ export default function ChatsPage() {
         </Modal>
       )}
       {dialog?.type === "delete" && (
-        <Modal title={n === 1 ? `¿Eliminar el chat con ${one?.name}?` : `¿Eliminar ${chatsN}?`} icon="trash" onClose={() => setDialog(null)}
-          actions={<><button className="btn ghost" onClick={() => setDialog(null)}>Cancelar</button><button className="btn danger" onClick={() => act("delete", null, n === 1 ? "Chat eliminado" : `${chatsN} eliminados`)}>Eliminar</button></>}>
+        <Modal title={n === 1 ? `¿Descartar el chat con ${one?.name}?` : `¿Descartar ${chatsN}?`} icon="trash" onClose={() => setDialog(null)}
+          actions={<><button className="btn ghost" onClick={() => setDialog(null)}>Cancelar</button><button className="btn danger" onClick={() => act("delete", null, n === 1 ? "Chat descartado" : `${chatsN} descartados`)}>Descartar</button></>}>
           <p className="muted" style={{ margin: 0 }}>Los <b>chats de prueba</b> se borran del todo. Los de <b>WhatsApp</b> desaparecen solo de tu lista (el historial queda para la auditoría del área) y vuelven si el cliente escribe de nuevo.</p>
         </Modal>
       )}
@@ -471,16 +485,77 @@ export default function ChatsPage() {
         </Modal>
       )}
       {dialog?.type === "pro" && (
-        <Modal title="Fija hasta 3 chats" icon="crown" onClose={() => setDialog(null)}
+        <Modal title="Ancla hasta 3 chats" icon="crown" onClose={() => setDialog(null)}
           actions={<><button className="btn ghost" disabled title="Los pagos aún no están habilitados">Flux Pro · Próximamente</button><button className="btn primary" onClick={() => setDialog(null)}>Entendido</button></>}>
           <div className="pro">
-            <p style={{ marginTop: 0 }}>Tu plan incluye <b>{PIN_LIMIT} chats fijados</b> (tienes {dialog.pinned ?? PIN_LIMIT}). Para fijar más necesitarás <b className="pro-name">Flux Pro</b>, el plan de pago.</p>
-            <p className="notice" style={{ margin: 0 }}>Por ahora los pagos no están habilitados. Cuando lo estén, podrás activarlo desde aquí. Mientras tanto, desfija uno para fijar otro.</p>
+            <p style={{ marginTop: 0 }}>Tu plan incluye <b>{PIN_LIMIT} chats anclados</b> (tienes {dialog.pinned ?? PIN_LIMIT}). Para anclar más necesitarás <b className="pro-name">Flux Pro</b>, el plan de pago.</p>
+            <p className="notice" style={{ margin: 0 }}>Por ahora los pagos no están habilitados. Cuando lo estén, podrás activarlo desde aquí. Mientras tanto, desancla uno para anclar otro.</p>
           </div>
         </Modal>
       )}
       {toast && <div className="toast" role="status">{toast}</div>}
     </main>
+  );
+}
+
+/** Pantalla de inicio de Chats (sin chat abierto): FluxBot saluda y explica qué hacer. */
+function Welcome() {
+  return (
+    <div className="welcome">
+      <div className="wl-mid">
+        <div className="wl-bot" aria-hidden="true">
+          <span className="wl-glow" />
+          <svg viewBox="0 0 210 210" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="wbBody" x1="45" y1="35" x2="165" y2="175" gradientUnits="userSpaceOnUse"><stop offset="0%" stopColor="#1E223D" /><stop offset="100%" stopColor="#0D1021" /></linearGradient>
+              <linearGradient id="wbNeon" x1="40" y1="40" x2="170" y2="170" gradientUnits="userSpaceOnUse"><stop offset="0%" stopColor="#2CF2D6" /><stop offset="100%" stopColor="#7D56F4" /></linearGradient>
+              <linearGradient id="wbVisor" x1="65" y1="62" x2="145" y2="102" gradientUnits="userSpaceOnUse"><stop offset="0%" stopColor="#060814" /><stop offset="100%" stopColor="#12162E" /></linearGradient>
+            </defs>
+            <g className="wb-ring">
+              <circle cx="105" cy="105" r="88" stroke="url(#wbNeon)" strokeWidth="1.3" strokeDasharray="18 10 4 10" opacity="0.5" />
+              <circle cx="105" cy="17" r="3.5" fill="#2CF2D6" />
+              <circle cx="105" cy="193" r="3.5" fill="#7D56F4" />
+            </g>
+            <ellipse cx="105" cy="184" rx="34" ry="6" fill="#2CF2D6" opacity="0.2" />
+            <g className="wb-float">
+              <line x1="105" y1="26" x2="105" y2="44" stroke="url(#wbNeon)" strokeWidth="3.5" strokeLinecap="round" />
+              <circle cx="105" cy="22" r="6" fill="#2CF2D6" />
+              <circle className="wb-halo" cx="105" cy="22" r="11" stroke="#2CF2D6" strokeWidth="1.4" opacity="0.6" />
+              <rect x="48" y="68" width="10" height="26" rx="5" fill="#7D56F4" />
+              <rect x="152" y="68" width="10" height="26" rx="5" fill="#2CF2D6" />
+              <rect x="56" y="44" width="98" height="68" rx="26" fill="url(#wbBody)" stroke="url(#wbNeon)" strokeWidth="2.5" />
+              <rect x="66" y="56" width="78" height="42" rx="16" fill="url(#wbVisor)" stroke="rgba(44,242,214,0.35)" strokeWidth="1.5" />
+              <g className="wb-eye">
+                <rect x="80" y="68" width="12" height="15" rx="6" fill="#2CF2D6" />
+                <circle cx="84" cy="72" r="2.2" fill="#FFFFFF" />
+                <rect x="118" y="68" width="12" height="15" rx="6" fill="#2CF2D6" />
+                <circle cx="122" cy="72" r="2.2" fill="#FFFFFF" />
+              </g>
+              <path d="M96 87C99 91 111 91 114 87" stroke="#A78BFA" strokeWidth="2.8" strokeLinecap="round" />
+              <rect x="93" y="112" width="24" height="8" rx="4" fill="#2CF2D6" opacity="0.7" />
+              <rect x="68" y="119" width="74" height="48" rx="20" fill="url(#wbBody)" stroke="url(#wbNeon)" strokeWidth="2.2" />
+              <rect x="89" y="131" width="32" height="24" rx="8" fill="#070721" stroke="#2CF2D6" strokeWidth="1.4" />
+              <path d="M98 145C98 139.5 102 136 107.5 136H113C114 136 114.8 136.8 114.8 137.8C114.8 138.8 114 139.5 113 139.5H107.4C104 139.5 102 141.4 102 145H98Z" fill="#2CF2D6" />
+              <path d="M98 151.5V147.8C98 143.7 101 141 105.2 141H110.2C111.2 141 112 141.8 112 142.8C112 143.8 111.2 144.5 110.2 144.5H105.2C103 144.5 102 145.6 102 147.8V151.5C102 152.5 101.2 153.2 100 153.2C98.8 153.2 98 152.5 98 151.5Z" fill="#7D56F4" />
+              <path d="M66 128C54 132 50 144 55 153" stroke="url(#wbNeon)" strokeWidth="7" strokeLinecap="round" />
+              <circle cx="55" cy="154" r="5.5" fill="#7D56F4" />
+              <g className="wb-wave">
+                <path d="M144 126C158 118 166 104 162 90" stroke="url(#wbNeon)" strokeWidth="7" strokeLinecap="round" />
+                <circle cx="162" cy="88" r="6" fill="#2CF2D6" />
+              </g>
+            </g>
+          </svg>
+        </div>
+        <span className="wl-pill"><span className="live-dot" aria-hidden="true" />FluxBot · Asistente conversacional</span>
+        <h2 className="wl-title">¡Hola! Bienvenido a <span className="brand-grad">FluxChat</span></h2>
+        <p className="wl-text">Selecciona una conversación en el panel de la izquierda para ver los mensajes, responder como asesor o dejar que Flux atienda en piloto automático.</p>
+        <div className="wl-chips">
+          <span className="wl-chip"><i style={{ background: "#2CF2D6" }} />Respuesta automática 24/7</span>
+          <span className="wl-chip"><i style={{ background: "#a78bfa" }} />Transferencia a un asesor en 1 clic</span>
+        </div>
+      </div>
+      <p className="wl-foot"><Icon name="lock" size={14} /><span>Orquestado por <b>Flux</b>, el agente de Fluxa</span></p>
+    </div>
   );
 }
 

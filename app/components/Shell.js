@@ -20,7 +20,10 @@ export default function Shell({ children }) {
   const [me, setMe] = useState(null);
   useEffect(() => {
     // Instalable como app (PWA): el service worker guarda la interfaz para abrirla rápido.
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+    // En desarrollo no: guardaría los archivos de la versión anterior y no se verían los cambios.
+    if (!("serviceWorker" in navigator)) return;
+    if (process.env.NODE_ENV === "production") navigator.serviceWorker.register("/sw.js").catch(() => {});
+    else navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {});
   }, []);
   const bare = path === "/login" || path.startsWith("/unirse"); // ingreso y FluxLink van sin menú
   useEffect(() => { if (!bare) fetch("/api/me", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then(setMe).catch(() => {}); }, [bare]);

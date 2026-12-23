@@ -41,7 +41,7 @@ async function postHandler(req) {
         const already = new Set(pinned.map((p) => p.conv_id));
         const adding = convs.filter((c) => !already.has(c.id));
         if (already.size + adding.length > PIN_LIMIT)
-          return Response.json({ error: `Puedes fijar hasta ${PIN_LIMIT} chats.`, paywall: true, limit: PIN_LIMIT, pinned: already.size }, { status: 402 });
+          return Response.json({ error: `Puedes anclar hasta ${PIN_LIMIT} chats.`, paywall: true, limit: PIN_LIMIT, pinned: already.size }, { status: 402 });
         for (const c of adding) await pref(v.id, c.id, { pinned_at: now, archived: 0 });
         break;
       }
